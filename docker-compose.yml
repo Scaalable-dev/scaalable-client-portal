@@ -28,8 +28,8 @@ services:
       SPRING_DATASOURCE_USERNAME: portal_user
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-password@client}
       JWT_SECRET: ${JWT_SECRET:-wM4Z1lqWQvCt5pFNINl1scvH3aynXzj4oWyIjKmAMfU=}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@clientportal.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@scaalable.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       UPLOAD_DIR: /app/uploads
     ports:
       - "8080:8080"

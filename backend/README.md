@@ -6,11 +6,15 @@ This is a runnable starter backend based on the finalized five-entity model:
 ## What Docker does
 Docker runs the database in a container, creates the database automatically, and keeps database files in a named volume. The API container waits for PostgreSQL to become healthy. You do not need to install PostgreSQL or create tables manually.
 
-You need **Docker Desktop** installed and running. On Windows, open PowerShell in this folder.
+You need **Docker Desktop** installed and running. The one Compose file for the
+complete project is in the repository root (`../docker-compose.yml`); do not run
+Docker Compose from this `backend` folder.
 
 ## Start everything
-1. Copy `.env.example` to `.env`.
-2. Change the database password, JWT secret, admin email, and admin password in `.env`.
+1. Open PowerShell in the repository root (the folder containing `frontend`,
+   `backend`, and `docker-compose.yml`).
+2. Optionally create a root `.env` file to set `DB_PASSWORD`, `JWT_SECRET`,
+   `ADMIN_EMAIL`, and `ADMIN_PASSWORD`.
 3. Run:
 
 ```bash

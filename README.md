@@ -8,15 +8,40 @@ This folder contains both applications in one project:
 - Docker Desktop running
 - Node.js 20+ and npm
 
-## Start the backend
-Open CMD in this folder and run:
+## Start the complete application with Docker
+
+Open CMD or PowerShell in this folder and run:
 
 ```cmd
-docker compose -f backend\docker-compose.yml up --build -d
+docker compose up --build -d
 ```
 
-API: http://localhost:8080  
-Health check (if enabled): http://localhost:8080/actuator/health
+Then open the frontend at http://localhost:5173 (or http://localhost:3000).
+The API is at http://localhost:8080 and PostgreSQL is at `localhost:5432`.
+
+Check whether every service is actually running:
+
+```cmd
+docker compose ps
+docker compose logs --tail=100 api frontend
+```
+
+`Recreated` in the `docker compose up` output only means Docker replaced an old
+container; it does **not** by itself mean that the service is failing. A healthy
+result in `docker compose ps` shows `Up` for `db`, `api`, and `frontend`.
+
+### If the API cannot connect after an older setup
+
+The PostgreSQL volume persists its original password. If you previously changed
+`DB_PASSWORD`, keep using that value in a root `.env` file. For a disposable
+local database, stop the stack and remove the volume before starting again:
+
+```cmd
+docker compose down -v
+docker compose up --build -d
+```
+
+This permanently deletes the local database and uploaded files.
 
 ## Start the frontend
 Open a second CMD in this folder and run:

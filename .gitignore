@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/target/
+target/
+
+# Environment and sensitive keys
+.env
+*.env
+backend/.env
+frontend/.env
+
+# Build outputs
+frontend/dist/
+dist/
+build/
+backend/uploads/
+uploads/
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

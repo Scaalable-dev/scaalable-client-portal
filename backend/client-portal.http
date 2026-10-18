@@ -1,0 +1,48 @@
+@baseUrl = http://localhost:8080/api
+@token = paste-token-here
+
+### Register client (run once)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "companyName": "ABC Pvt Ltd",
+  "companyAddress": "Mumbai",
+  "city": "Mumbai",
+  "email": "client@example.com",
+  "phone": "9876543210",
+  "password": "a-strong-password"
+}
+
+### Login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "client@example.com",
+  "password": "a-strong-password"
+}
+
+### List services
+GET {{baseUrl}}/services
+Authorization: Bearer {{token}}
+
+### Client dashboard (no financial data)
+GET {{baseUrl}}/dashboard/client
+Authorization: Bearer {{token}}
+
+### Create project
+POST {{baseUrl}}/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "serviceId": 1,
+  "projectName": "Company Website",
+  "description": "Corporate website with admin panel",
+  "totalAmount": 50000
+}
+
+### List my projects
+GET {{baseUrl}}/projects
+Authorization: Bearer {{token}}

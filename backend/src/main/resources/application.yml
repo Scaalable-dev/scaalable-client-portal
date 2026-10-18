@@ -1,0 +1,29 @@
+server:
+  port: 8080
+  error:
+    include-message: always
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/client_portal}
+    username: ${SPRING_DATASOURCE_USERNAME:portal_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:local_dev_password_change_me}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-local-development-secret-key-at-least-32-bytes}
+    expiration-minutes: 720
+  admin:
+    email: ${ADMIN_EMAIL:admin@clientportal.local}
+    password: ${ADMIN_PASSWORD:ChangeMe123!}
+  uploads:
+    directory: ${UPLOAD_DIR:./uploads}

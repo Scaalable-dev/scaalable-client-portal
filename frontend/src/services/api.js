@@ -26,7 +26,7 @@ client.interceptors.response.use(
     } else if (!message && status === 404) {
       message = 'The requested resource was not found (404).'
     } else if (!message && error.code === 'ERR_NETWORK') {
-      message = 'Cannot connect to the backend. Make sure the API server is running at ' + baseURL.replace('/api', '') + '.'
+      message = 'Cannot connect to the backend. Make sure the API service is running.'
     } else if (!message) {
       message = error.message || 'Something went wrong.'
     }

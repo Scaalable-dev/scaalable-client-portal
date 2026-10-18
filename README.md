@@ -30,11 +30,10 @@ docker compose logs --tail=100 api frontend
 container; it does **not** by itself mean that the service is failing. A healthy
 result in `docker compose ps` shows `Up` for `db`, `api`, and `frontend`.
 
-### If the API cannot connect after an older setup
+### Resetting disposable local data
 
-The PostgreSQL volume persists its original password. If you previously changed
-`DB_PASSWORD`, keep using that value in a root `.env` file. For a disposable
-local database, stop the stack and remove the volume before starting again:
+If you want to reset all local database and upload data, stop the stack and
+remove the volumes before starting again:
 
 ```cmd
 docker compose down -v

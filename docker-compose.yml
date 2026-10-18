@@ -5,10 +5,7 @@ services:
     environment:
       POSTGRES_DB: client_portal
       POSTGRES_USER: portal_user
-      # Keep this default in sync with backend/docker-compose.yml. Changing it
-      # after PostgreSQL has initialized its volume does not change the stored
-      # database password.
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-local_dev_password_change_me}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password@client}
     ports:
       - "5432:5432"
     volumes:
@@ -29,7 +26,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/client_portal
       SPRING_DATASOURCE_USERNAME: portal_user
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-local_dev_password_change_me}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-password@client}
       JWT_SECRET: ${JWT_SECRET:-wM4Z1lqWQvCt5pFNINl1scvH3aynXzj4oWyIjKmAMfU=}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@clientportal.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
@@ -45,7 +42,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: http://localhost:8080/api
+        # The browser calls the frontend origin; Nginx forwards /api to the
+        # internal Spring Boot container named "api".
+        VITE_API_BASE_URL: /api
     container_name: client-portal-frontend
     depends_on:
       - api

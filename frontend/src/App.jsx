@@ -24,7 +24,7 @@ import NotFoundPage from './pages/NotFoundPage'
 
 function HomeRedirect() {
   const { user, loading } = useAuth()
-  if (loading) return <div className="app-loading">Loading Client Portal…</div>
+  if (loading) return <div className="app-loading">Loading Scaalable Portal…</div>
   return <Navigate to={user ? (user.role === 'ADMIN' ? '/admin/dashboard' : '/dashboard') : '/login'} replace />
 }
 

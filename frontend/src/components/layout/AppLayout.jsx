@@ -44,7 +44,7 @@ export default function AppLayout() {
   return <div className="app-shell">
     {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
-      <div className="sidebar-brand"><div className="brand-symbol"><Hexagon size={22} fill="currentColor"/></div><div><b>Client Portal</b><span>CLIENT MANAGEMENT</span></div><button className="sidebar-close icon-button" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
+      <div className="sidebar-brand"><div className="brand-symbol"><img src="/scaalable-logo.png" alt="Scaalable" style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'contain' }}/></div><div><b>SCAALABLE</b><span>CLIENT PORTAL</span></div><button className="sidebar-close icon-button" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
       <div className="workspace-switch"><div className="workspace-logo"><Building2 size={16}/></div><div><b>{isAdmin ? 'Admin workspace' : user?.companyName || 'Client workspace'}</b><small>{isAdmin ? 'Administrator' : 'Client account'}</small></div><ChevronDown size={14}/></div>
       <div className="sidebar-label">WORKSPACE</div>
       <nav className="sidebar-nav">{nav.map((item, index) => <SidebarLink key={`${item.label}-${index}`} item={item} active={item.label === 'Documents' ? location.pathname.includes('/documents') : item.label === 'Payments' ? location.pathname.includes('/payments') : location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path + '/') && !['Documents','Payments'].includes(item.label))} onClick={() => goNav(item)}/>)}</nav>
@@ -54,7 +54,7 @@ export default function AppLayout() {
     <main className="main-area">
       <header className="topbar"><button className="mobile-menu icon-button" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{title}</b></div><div className="topbar-actions"><span className="system-status"><i/> System online</span><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18}/><i/></button><button className="top-user" onClick={() => navigate('/account')}><span className="top-user-avatar">{initials(user?.companyName || user?.email)}</span><span>{user?.companyName || (isAdmin ? 'Admin' : 'Client')}</span><ChevronDown size={13}/></button></div></header>
       <div className="page-content"><Outlet /></div>
-      <footer className="app-footer"><span>© 2026 Client Portal</span><span><i/> All systems operational</span></footer>
+      <footer className="app-footer"><span>© 2026 Scaalable</span><span><i/> All systems operational</span></footer>
     </main>
   </div>
 }

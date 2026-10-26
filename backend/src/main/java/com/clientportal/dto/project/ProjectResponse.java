@@ -3,6 +3,7 @@ package com.clientportal.dto.project;
 import com.clientportal.entity.Project;
 import com.clientportal.entity.ProjectStatus;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public record ProjectResponse(
@@ -19,6 +20,16 @@ public record ProjectResponse(
     String description,
     ProjectStatus projectStatus,
     BigDecimal totalAmount,
+    Integer progressPercentage,
+    LocalDate estimatedDeadline,
+    String completedDetails,
+    String scopeSummary,
+    LocalDate startDate,
+    LocalDate targetLaunchDate,
+    String projectManagerName,
+    String projectManagerEmail,
+    String projectManagerPhone,
+    String projectManagerRole,
     LocalDateTime createdAt
 ) {
     public static ProjectResponse from(Project project) {
@@ -37,6 +48,16 @@ public record ProjectResponse(
             project.getDescription(),
             project.getProjectStatus(),
             project.getTotalAmount(),
+            project.getProgressPercentage() != null ? project.getProgressPercentage() : 0,
+            project.getEstimatedDeadline(),
+            project.getCompletedDetails(),
+            project.getScopeSummary(),
+            project.getStartDate(),
+            project.getTargetLaunchDate(),
+            project.getProjectManagerName(),
+            project.getProjectManagerEmail(),
+            project.getProjectManagerPhone(),
+            project.getProjectManagerRole(),
             project.getCreatedAt()
         );
     }

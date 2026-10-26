@@ -8,20 +8,34 @@ import java.time.LocalDateTime;
 public record PaymentResponse(
     Long paymentId,
     Long projectId,
+    String projectName,
     BigDecimal amount,
     String paymentMethod,
     PaymentStatus paymentStatus,
     String transactionId,
+    String orderId,
+    String receiptUrl,
+    String notes,
     LocalDateTime paymentDate
 ) {
     public static PaymentResponse from(Payment payment) {
+        String pName = null;
+        Long pId = null;
+        if (payment.getProject() != null) {
+            pId = payment.getProject().getProjectId();
+            pName = payment.getProject().getProjectName();
+        }
         return new PaymentResponse(
             payment.getPaymentId(),
-            payment.getProject().getProjectId(),
+            pId,
+            pName,
             payment.getAmount(),
             payment.getPaymentMethod(),
             payment.getPaymentStatus(),
             payment.getTransactionId(),
+            payment.getOrderId(),
+            payment.getReceiptUrl(),
+            payment.getNotes(),
             payment.getPaymentDate()
         );
     }

@@ -19,6 +19,8 @@ import AdminServicesPage from './pages/admin/AdminServicesPage'
 import AdminProjectsPage from './pages/admin/AdminProjectsPage'
 import AdminProjectDetailsPage from './pages/admin/AdminProjectDetailsPage'
 import AdminPaymentReportsPage from './pages/admin/AdminPaymentReportsPage'
+import SupportTicketsPage from './pages/support/SupportTicketsPage'
+import AdminSupportTicketsPage from './pages/admin/AdminSupportTicketsPage'
 import AccountPage from './pages/account/AccountPage'
 import NotFoundPage from './pages/NotFoundPage'
 
@@ -43,11 +45,10 @@ export default function App() {
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/projects/new" element={<CreateProjectPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
-          <Route path="/projects/:projectId" element={<ProjectDetailsPage />} />
-          <Route path="/projects/:projectId/documents" element={<DocumentsPage />} />
-          <Route path="/projects/:projectId/payments" element={<PaymentsPage />} />
+          <Route path="/projects/:projectId/*" element={<ProjectDetailsPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
+          <Route path="/support" element={<SupportTicketsPage />} />
           <Route path="/account" element={<AccountPage />} />
 
           <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/admin/projects" element={<AdminProjectsPage />} />
           <Route path="/admin/projects/:projectId" element={<AdminProjectDetailsPage />} />
           <Route path="/admin/reports" element={<AdminPaymentReportsPage />} />
+          <Route path="/admin/support" element={<AdminSupportTicketsPage />} />
           <Route path="/admin/projects/:projectId/documents" element={<DocumentsPage admin />} />
           <Route path="/admin/projects/:projectId/payments" element={<PaymentsPage admin />} />
           <Route path="/admin/documents" element={<DocumentsPage admin />} />

@@ -17,6 +17,10 @@ public class Payment {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20)
     private PaymentStatus paymentStatus = PaymentStatus.PENDING;
     @Column(length = 120) private String transactionId;
+    @Column(name = "order_id", length = 120) private String orderId;
+    @Column(name = "signature", length = 255) private String signature;
+    @Column(name = "receipt_url", length = 500) private String receiptUrl;
+    @Column(name = "notes", columnDefinition = "text") private String notes;
     private LocalDateTime paymentDate = LocalDateTime.now();
 
     public Payment() {}
@@ -31,6 +35,14 @@ public class Payment {
     public void setPaymentStatus(PaymentStatus v) { paymentStatus = v; }
     public String getTransactionId() { return transactionId; }
     public void setTransactionId(String v) { transactionId = v; }
+    public String getOrderId() { return orderId; }
+    public void setOrderId(String v) { orderId = v; }
+    public String getSignature() { return signature; }
+    public void setSignature(String v) { signature = v; }
+    public String getReceiptUrl() { return receiptUrl; }
+    public void setReceiptUrl(String v) { receiptUrl = v; }
+    public String getNotes() { return notes; }
+    public void setNotes(String v) { notes = v; }
     public LocalDateTime getPaymentDate() { return paymentDate; }
     public void setPaymentDate(LocalDateTime v) { paymentDate = v; }
 }

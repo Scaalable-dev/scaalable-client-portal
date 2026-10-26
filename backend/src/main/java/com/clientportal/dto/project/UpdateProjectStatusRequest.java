@@ -1,9 +1,18 @@
 package com.clientportal.dto.project;
 
 import com.clientportal.entity.ProjectStatus;
-import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 
 public record UpdateProjectStatusRequest(
-    @NotNull(message = "Project status is required")
-    ProjectStatus projectStatus
+    ProjectStatus projectStatus,
+    Integer progressPercentage,
+    LocalDate estimatedDeadline,
+    String completedDetails,
+    String scopeSummary,
+    LocalDate startDate,
+    LocalDate targetLaunchDate,
+    String projectManagerName,
+    String projectManagerEmail,
+    String projectManagerPhone,
+    String projectManagerRole
 ) {}

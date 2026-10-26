@@ -2,6 +2,7 @@ package com.clientportal.repository;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +16,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByProject_ProjectId(Long projectId);
 
     List<Payment> findByProject_Client_ClientId(Long clientId);
+
+    Optional<Payment> findByOrderId(String orderId);
+
+    Optional<Payment> findByTransactionId(String transactionId);
 
     @Query("""
         SELECT COALESCE(SUM(p.amount), 0)

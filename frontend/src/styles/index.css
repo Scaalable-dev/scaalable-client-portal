@@ -68,47 +68,60 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
-/* ── Global readability ── */
-:root { font-size: 16px; }
-body { font-size: 16px; }
+/* ── Global readability (Medium scale consistent across Client & Admin) ── */
+:root { font-size: 14px; }
+body { font-size: 14px; line-height: 1.5; }
 
-.sidebar-brand b { font-size: 20px; }
-.workspace-switch b { font-size: 14px; }
-.workspace-switch small { font-size: 12px; }
-.sidebar-label { font-size: 12px; }
-.sidebar-link { font-size: 15px; min-height: 44px; }
-.sidebar-profile-copy b { font-size: 14px; }
-.sidebar-profile-copy span { font-size: 12px; }
+.sidebar-brand b { font-size: 16px; }
+.workspace-switch b { font-size: 12.5px; }
+.workspace-switch small { font-size: 11px; }
+.sidebar-label { font-size: 11px; }
+.sidebar-link { font-size: 13px; min-height: 38px; }
+.sidebar-profile-copy b { font-size: 12.5px; }
+.sidebar-profile-copy span { font-size: 11px; }
 
-.page-header h1, .project-title-row h1 { font-size: clamp(26px, 2.2vw, 34px); }
-.page-header p, .project-title-row p { font-size: 15px; }
+.page-header h1, .project-title-row h1 { font-size: clamp(20px, 1.8vw, 23px); }
+.page-header p, .project-title-row p { font-size: 13px; }
+.section-eyebrow { font-size: 11px; }
 
-.project-summary-strip span { font-size: 13px; }
-.project-summary-strip b { font-size: 14px; }
-.project-tab { font-size: 14px; }
-.details-list dt, .details-list dd { font-size: 14px; }
-.project-cost-note span, .project-cost-note small { font-size: 13px; }
-.project-cost-note b { font-size: 24px; }
+.project-summary-strip span { font-size: 11.5px; }
+.project-summary-strip b { font-size: 13px; }
+.project-tab { font-size: 13px; }
+.details-list dt { font-size: 12px; }
+.details-list dd { font-size: 13px; }
+.project-cost-note span, .project-cost-note small { font-size: 11.5px; }
+.project-cost-note b { font-size: 20px; }
 
-.card-heading h2, .embedded-toolbar h2 { font-size: 18px; }
-.card-heading p, .embedded-toolbar p { font-size: 14px; }
+.card-heading h2, .embedded-toolbar h2 { font-size: 15px; }
+.card-heading p, .embedded-toolbar p { font-size: 12px; }
 
-.data-table th { font-size: 12px; }
-.data-table td { font-size: 14px; }
-.status-badge { font-size: 12px; }
-.form-field { font-size: 14px; }
-.button { font-size: 14px; }
+.data-table th { font-size: 11px; }
+.data-table td { font-size: 13px; }
+.table-primary { font-size: 13px; }
+.status-badge { font-size: 11px; }
+.form-field { font-size: 12.5px; }
+.form-field > span { font-size: 12.5px; }
+.form-field input, .form-field select, .form-field textarea { font-size: 13px; }
+.search-input input { font-size: 13px; }
+.button { font-size: 13px; }
+.button-small { font-size: 12px; }
 
-.empty-state > b, .error-state > b { font-size: 17px; }
-.empty-state > p, .error-state > p { font-size: 14px; }
+.stat-card > strong { font-size: 22px; }
+.stat-label { font-size: 12px; }
+.stat-card > small { font-size: 11.5px; }
+.status-total b { font-size: 22px; }
+.payment-stats b { font-size: 20px; }
+
+.empty-state > b, .error-state > b { font-size: 15px; }
+.empty-state > p, .error-state > p { font-size: 13px; }
 
 /* ── Project picker ── */
 .project-picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.project-picker-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); transition: border-color var(--transition-normal), transform var(--transition-normal), box-shadow var(--transition-normal); }
+.project-picker-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); transition: border-color var(--transition-normal), transform var(--transition-normal), box-shadow var(--transition-normal); }
 .project-picker-card:hover { border-color: rgba(0, 130, 249, 0.3); transform: translateY(-2px); box-shadow: var(--shadow-md); }
-.project-picker-icon { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; color: var(--blue); background: rgba(0, 130, 249, 0.08); border-radius: var(--radius-md); }
+.project-picker-icon { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; color: var(--blue); background: rgba(0, 130, 249, 0.08); border-radius: var(--radius-md); }
 .project-picker-copy { flex: 1; min-width: 0; }
 .project-picker-copy b, .project-picker-copy small { display: block; overflow-wrap: anywhere; }
-.project-picker-copy b { color: #1a1a2e; font-size: 15px; }
-.project-picker-copy small { margin-top: 5px; color: #64748b; font-size: 13px; }
+.project-picker-copy b { color: #1a1a2e; font-size: 14px; }
+.project-picker-copy small { margin-top: 4px; color: #64748b; font-size: 12px; }
 .project-picker-card > svg:last-child { color: #94a3b8; flex-shrink: 0; }

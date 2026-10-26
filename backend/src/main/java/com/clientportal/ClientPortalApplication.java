@@ -6,6 +6,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import java.util.List;
 
 @SpringBootApplication
 public class ClientPortalApplication {
@@ -14,11 +15,20 @@ public class ClientPortalApplication {
     @Bean
     CommandLineRunner seedServices(ServiceRepository repository) {
         return args -> {
-            if (repository.count() == 0) {
-                repository.save(new ServiceEntity("Web Development", "Websites and web applications"));
-                repository.save(new ServiceEntity("Mobile App Development", "Android and iOS applications"));
-                repository.save(new ServiceEntity("UI/UX Design", "Interface and experience design"));
-                repository.save(new ServiceEntity("Digital Marketing", "Digital marketing services"));
+            List<ServiceEntity> defaultServices = List.of(
+                new ServiceEntity("Website Design & Development", "Modern, responsive websites and web application development."),
+                new ServiceEntity("UI/UX Engineering", "User interface and experience design and engineering."),
+                new ServiceEntity("Search Engine Optimization", "SEO strategies, keyword optimization, and organic ranking growth."),
+                new ServiceEntity("AI Automation Solutions", "Intelligent workflows, AI integrations, and process automation."),
+                new ServiceEntity("Software Engineering", "Custom software development, robust APIs, and scalable systems."),
+                new ServiceEntity("Digital Growth", "Digital marketing, growth strategies, and performance scaling."),
+                new ServiceEntity("IT Support & Managed Services", "IT infrastructure, 24/7 technical support, and systems management.")
+            );
+
+            for (ServiceEntity service : defaultServices) {
+                if (!repository.existsByNameIgnoreCase(service.getName())) {
+                    repository.save(service);
+                }
             }
         };
     }

@@ -146,12 +146,12 @@ public class ProjectController {
         return ProjectResponse.from(savedProject);
     }
 
-    // Admin updates project status.
-    @PatchMapping("/admin/projects/{id}/status")
+    // Admin updates project status, progress, deadline, and completed details.
+    @PatchMapping({"/admin/projects/{id}/status", "/admin/projects/{id}/progress"})
     @Transactional
     public ProjectResponse updateStatus(
             @PathVariable Long id,
-            @Valid @RequestBody UpdateProjectStatusRequest request) {
+            @RequestBody UpdateProjectStatusRequest request) {
 
         Project project = projects
             .findWithClientAndServiceById(id)
@@ -160,7 +160,58 @@ public class ProjectController {
                 "Project not found"
             ));
 
-        project.setProjectStatus(request.projectStatus());
+        if (request.projectStatus() != null) {
+            project.setProjectStatus(request.projectStatus());
+        }
+
+        if (request.progressPercentage() != null) {
+            int pct = Math.max(0, Math.min(100, request.progressPercentage()));
+            project.setProgressPercentage(pct);
+            // Auto-align status if not explicitly given
+            if (request.projectStatus() == null) {
+                if (pct == 100) {
+                    project.setProjectStatus(ProjectStatus.COMPLETED);
+                } else if (pct > 0 && project.getProjectStatus() == ProjectStatus.PENDING) {
+                    project.setProjectStatus(ProjectStatus.IN_PROGRESS);
+                }
+            }
+        }
+
+        if (request.estimatedDeadline() != null) {
+            project.setEstimatedDeadline(request.estimatedDeadline());
+        }
+
+        if (request.completedDetails() != null) {
+            project.setCompletedDetails(request.completedDetails().trim());
+        }
+
+        if (request.scopeSummary() != null) {
+            project.setScopeSummary(request.scopeSummary().trim());
+        }
+
+        if (request.startDate() != null) {
+            project.setStartDate(request.startDate());
+        }
+
+        if (request.targetLaunchDate() != null) {
+            project.setTargetLaunchDate(request.targetLaunchDate());
+        }
+
+        if (request.projectManagerName() != null) {
+            project.setProjectManagerName(request.projectManagerName().trim());
+        }
+
+        if (request.projectManagerEmail() != null) {
+            project.setProjectManagerEmail(request.projectManagerEmail().trim());
+        }
+
+        if (request.projectManagerPhone() != null) {
+            project.setProjectManagerPhone(request.projectManagerPhone().trim());
+        }
+
+        if (request.projectManagerRole() != null) {
+            project.setProjectManagerRole(request.projectManagerRole().trim());
+        }
 
         return ProjectResponse.from(project);
     }

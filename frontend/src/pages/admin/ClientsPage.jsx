@@ -1,12 +1,30 @@
-import { useEffect, useState } from 'react'
-import { FolderKanban, Mail, Phone, MapPin, Search, Users, ArrowUpRight } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Clock3,
+  CreditCard,
+  Eye,
+  FolderKanban,
+  Mail,
+  MapPin,
+  Phone,
+  Receipt,
+  Search,
+  Users,
+  X
+} from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api'
 import PageHeader from '../../components/ui/PageHeader'
 import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
 import EmptyState from '../../components/ui/EmptyState'
-import { formatDate } from '../../utils/formatters'
+import StatusBadge from '../../components/ui/StatusBadge'
+import ProjectProgressBar from '../../components/ui/ProjectProgressBar'
+import { formatDate, initials, money } from '../../utils/formatters'
 
 export default function ClientsPage() {
   const [clients, setClients] = useState([])
@@ -14,12 +32,36 @@ export default function ClientsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [selectedClient, setSelectedClient] = useState(null)
+  const [clientSummary, setClientSummary] = useState({
+    loading: false,
+    error: '',
+    projects: [],
+    payments: [],
+    totalBudget: 0,
+    totalPaid: 0,
+    totalPending: 0,
+    activeProjects: 0,
+    completedProjects: 0
+  })
+
+  const dialogRef = useRef(null)
+
   async function load() {
     setLoading(true)
     setError('')
     try {
       const d = await api.get('/admin/clients')
-      setClients(Array.isArray(d) ? d : [])
+      const list = Array.isArray(d) ? d : []
+      setClients(list)
+
+      // If a clientId was provided in searchParams, select that client
+      const urlClientId = searchParams.get('clientId')
+      if (urlClientId) {
+        const found = list.find(c => String(c.clientId) === String(urlClientId))
+        if (found) setSelectedClient(found)
+      }
     } catch (e) {
       setError(e.message)
     } finally {
@@ -31,18 +73,149 @@ export default function ClientsPage() {
     load()
   }, [])
 
+  // Sync modal dialog with selectedClient state
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (selectedClient) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else {
+      if (dialog.open) {
+        dialog.close()
+      }
+    }
+  }, [selectedClient])
+
+  // Load client summary (projects + all payments) whenever selectedClient changes
+  useEffect(() => {
+    if (!selectedClient) return
+    let isCurrent = true
+
+    setClientSummary(prev => ({
+      ...prev,
+      loading: true,
+      error: '',
+      projects: [],
+      payments: []
+    }))
+
+    async function fetchClientDetails() {
+      try {
+        // 1. Fetch all projects for this client
+        const projs = await api.get(`/admin/projects?clientId=${selectedClient.clientId}`).catch(() => [])
+        const projectList = Array.isArray(projs) ? projs : []
+
+        // 2. Fetch payment summaries for all client projects in parallel
+        const paymentSummaries = await Promise.all(
+          projectList.map(p =>
+            api.get(`/projects/${p.projectId}/payments`)
+              .then(res => ({
+                projectId: p.projectId,
+                projectName: p.projectName,
+                paidAmount: Number(res?.paidAmount ?? 0),
+                remainingAmount: Number(res?.remainingAmount ?? 0),
+                payments: (res?.payments || []).map(pay => ({
+                  ...pay,
+                  projectName: p.projectName
+                }))
+              }))
+              .catch(() => ({
+                projectId: p.projectId,
+                projectName: p.projectName,
+                paidAmount: 0,
+                remainingAmount: Number(p.totalAmount ?? 0),
+                payments: []
+              }))
+          )
+        )
+
+        if (!isCurrent) return
+
+        let totalBudget = 0
+        let totalPaid = 0
+        const allPayments = []
+
+        projectList.forEach(p => {
+          totalBudget += Number(p.totalAmount || 0)
+        })
+
+        paymentSummaries.forEach(ps => {
+          totalPaid += ps.paidAmount
+          if (Array.isArray(ps.payments)) {
+            allPayments.push(...ps.payments)
+          }
+        })
+
+        // Sort payments by date descending (most recent first)
+        allPayments.sort((a, b) => {
+          const tA = new Date(a.paymentDate || a.createdAt || 0).getTime()
+          const tB = new Date(b.paymentDate || b.createdAt || 0).getTime()
+          return tB - tA
+        })
+
+        const totalPending = Math.max(0, totalBudget - totalPaid)
+        const activeProjects = projectList.filter(p => p.projectStatus === 'IN_PROGRESS').length
+        const completedProjects = projectList.filter(p => p.projectStatus === 'COMPLETED').length
+
+        setClientSummary({
+          loading: false,
+          error: '',
+          projects: projectList,
+          payments: allPayments,
+          totalBudget,
+          totalPaid,
+          totalPending,
+          activeProjects,
+          completedProjects
+        })
+      } catch (err) {
+        if (!isCurrent) return
+        setClientSummary(prev => ({
+          ...prev,
+          loading: false,
+          error: err.message || 'Failed to load client details.'
+        }))
+      }
+    }
+
+    fetchClientDetails()
+
+    return () => {
+      isCurrent = false
+    }
+  }, [selectedClient])
+
+  function handleOpenClient(client) {
+    setSelectedClient(client)
+    const newParams = new URLSearchParams(searchParams)
+    newParams.set('clientId', client.clientId)
+    setSearchParams(newParams, { replace: true })
+  }
+
+  function handleCloseDialog() {
+    setSelectedClient(null)
+    const newParams = new URLSearchParams(searchParams)
+    newParams.delete('clientId')
+    setSearchParams(newParams, { replace: true })
+  }
+
   const filtered = clients.filter(c =>
     `${c.companyName || ''} ${c.email || ''} ${c.phone || ''} ${c.city || ''} ${c.companyAddress || ''}`
       .toLowerCase()
       .includes(query.toLowerCase())
   )
 
+  const recentPayments = clientSummary.payments.slice(0, 5)
+
   return (
     <div className="page-stack">
       <PageHeader
         eyebrow="CLIENT DIRECTORY"
         title="Manage Clients"
-        subtitle="View registered client accounts, contact details, and their project activity."
+        subtitle="View registered client accounts, contact details, and their project activity. Click on any client to view their full summary."
       />
 
       <div className="toolbar-row">
@@ -77,11 +250,16 @@ export default function ClientsPage() {
               </thead>
               <tbody>
                 {filtered.map(c => (
-                  <tr key={c.clientId}>
+                  <tr
+                    key={c.clientId}
+                    className="clickable-row"
+                    onClick={() => handleOpenClient(c)}
+                    title="Click to view client summary"
+                  >
                     <td>
                       <b className="table-primary">{c.companyName}</b>
                       {c.companyAddress && (
-                        <small style={{ display: 'block', color: '#8b9daf', fontSize: '12px', marginTop: '2px' }}>
+                        <small style={{ display: 'block', color: '#8b9daf', fontSize: '11.5px', marginTop: '2px' }}>
                           {c.companyAddress}
                         </small>
                       )}
@@ -89,10 +267,10 @@ export default function ClientsPage() {
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                          <Mail size={13} style={{ color: '#0867e8' }} /> {c.email}
+                          <Mail size={13} style={{ color: '#0082f9' }} /> {c.email}
                         </span>
                         {c.phone && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#7e90a4' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#64748b' }}>
                             <Phone size={13} /> {c.phone}
                           </span>
                         )}
@@ -100,25 +278,42 @@ export default function ClientsPage() {
                     </td>
                     <td>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        {c.city ? <><MapPin size={13} style={{ color: '#16a36c' }} /> {c.city}</> : '—'}
+                        {c.city ? <><MapPin size={13} style={{ color: '#16a34a' }} /> {c.city}</> : '—'}
                       </span>
                     </td>
                     <td>
-                      <span
-                        className="status-badge tone-progress"
-                        style={{ fontWeight: 700, padding: '4px 9px' }}
-                      >
+                      <span className="status-badge tone-progress">
                         {c.projectCount ?? 0} project{(c.projectCount ?? 0) === 1 ? '' : 's'}
                       </span>
                     </td>
                     <td>{formatDate(c.registeredAt)}</td>
                     <td>
-                      <Link
-                        className="table-action"
-                        to={`/admin/projects?clientId=${c.clientId}&clientName=${encodeURIComponent(c.companyName)}`}
-                      >
-                        View Projects <ArrowUpRight size={13} style={{ marginLeft: '4px' }} />
-                      </Link>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className="table-action"
+                          style={{
+                            background: 'var(--blue)',
+                            color: '#fff',
+                            borderColor: 'transparent'
+                          }}
+                          onClick={e => {
+                            e.stopPropagation()
+                            handleOpenClient(c)
+                          }}
+                          title="View client summary"
+                        >
+                          <Eye size={12} style={{ marginRight: '4px' }} /> Summary
+                        </button>
+                        <Link
+                          className="table-action"
+                          to={`/admin/projects?clientId=${c.clientId}&clientName=${encodeURIComponent(c.companyName)}`}
+                          onClick={e => e.stopPropagation()}
+                          title="View all projects for this client"
+                        >
+                          Projects <ArrowUpRight size={12} style={{ marginLeft: '2px' }} />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -133,6 +328,271 @@ export default function ClientsPage() {
           description={query ? 'No clients match your search criteria. Try a different term.' : 'Client accounts will appear here after registration.'}
         />
       )}
+
+      {/* ── Client Details & Summary Dialog ── */}
+      <dialog
+        ref={dialogRef}
+        closedby="any"
+        aria-labelledby="client-summary-title"
+        className="client-summary-dialog"
+        onCancel={e => {
+          e.preventDefault()
+          handleCloseDialog()
+        }}
+        onClick={e => {
+          // Fallback light-dismiss for browsers without native closedby support
+          if (e.target === dialogRef.current) {
+            const rect = dialogRef.current.getBoundingClientRect()
+            const isInside =
+              rect.top <= e.clientY &&
+              e.clientY <= rect.top + rect.height &&
+              rect.left <= e.clientX &&
+              e.clientX <= rect.left + rect.width
+            if (!isInside) {
+              handleCloseDialog()
+            }
+          }
+        }}
+      >
+        {selectedClient && (
+          <>
+            {/* Modal Header */}
+            <div className="client-modal-header">
+              <div className="client-modal-brand">
+                <div className="client-modal-avatar">
+                  {initials(selectedClient.companyName || selectedClient.email)}
+                </div>
+                <div className="client-modal-title">
+                  <h2 id="client-summary-title">{selectedClient.companyName}</h2>
+                  <p>
+                    Client ID #{String(selectedClient.clientId).padStart(4, '0')} · Registered on {formatDate(selectedClient.registeredAt)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="client-modal-close"
+                onClick={handleCloseDialog}
+                aria-label="Close client summary"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="client-modal-body">
+              {/* Contact Information Strip */}
+              <div className="client-info-strip">
+                <div className="client-info-item">
+                  <Mail size={15} />
+                  <div>
+                    <span>Email Address</span>
+                    <a href={`mailto:${selectedClient.email}`} title={selectedClient.email}>
+                      {selectedClient.email}
+                    </a>
+                  </div>
+                </div>
+                <div className="client-info-item">
+                  <Phone size={15} />
+                  <div>
+                    <span>Phone</span>
+                    <b>{selectedClient.phone || '—'}</b>
+                  </div>
+                </div>
+                <div className="client-info-item">
+                  <MapPin size={15} />
+                  <div>
+                    <span>City</span>
+                    <b>{selectedClient.city || '—'}</b>
+                  </div>
+                </div>
+                <div className="client-info-item">
+                  <Building2 size={15} />
+                  <div>
+                    <span>Company Address</span>
+                    <b title={selectedClient.companyAddress || '—'}>
+                      {selectedClient.companyAddress || '—'}
+                    </b>
+                  </div>
+                </div>
+              </div>
+
+              {/* Financial & Projects Metric Cards */}
+              <div className="client-summary-stats">
+                <div className="client-summary-stat">
+                  <span>Total Projects</span>
+                  <b className="text-blue">{clientSummary.projects.length}</b>
+                  <small>
+                    {clientSummary.activeProjects} Active · {clientSummary.completedProjects} Completed
+                  </small>
+                </div>
+                <div className="client-summary-stat">
+                  <span>Total Payments (Paid)</span>
+                  <b className="text-green">{money(clientSummary.totalPaid)}</b>
+                  <small>{clientSummary.payments.filter(p => p.paymentStatus === 'SUCCESS').length} Successful transactions</small>
+                </div>
+                <div className="client-summary-stat">
+                  <span>Total Billed / Value</span>
+                  <b>{money(clientSummary.totalBudget)}</b>
+                  <small>Across {clientSummary.projects.length} project{clientSummary.projects.length === 1 ? '' : 's'}</small>
+                </div>
+                <div className="client-summary-stat">
+                  <span>Pending Balance</span>
+                  <b className={clientSummary.totalPending > 0 ? 'text-amber' : ''}>
+                    {money(clientSummary.totalPending)}
+                  </b>
+                  <small>Outstanding balance</small>
+                </div>
+              </div>
+
+              {clientSummary.error && (
+                <div className="inline-error">{clientSummary.error}</div>
+              )}
+
+              {/* Recent 4-5 Payments */}
+              <div className="client-modal-section">
+                <div className="client-modal-section-header">
+                  <h3>
+                    <CreditCard size={15} /> Recent Payments
+                  </h3>
+                  <span>
+                    {clientSummary.payments.length ? `Showing latest ${recentPayments.length} of ${clientSummary.payments.length}` : '0 records'}
+                  </span>
+                </div>
+
+                {clientSummary.loading ? (
+                  <LoadingState label="Loading payment history…" />
+                ) : recentPayments.length ? (
+                  <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)' }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>DATE</th>
+                          <th>PROJECT</th>
+                          <th>AMOUNT</th>
+                          <th>METHOD</th>
+                          <th>STATUS</th>
+                          <th>TRANSACTION ID</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recentPayments.map((p, idx) => (
+                          <tr key={p.paymentId || idx}>
+                            <td>{formatDate(p.paymentDate || p.createdAt)}</td>
+                            <td>
+                              <b className="table-primary">{p.projectName || `Project #${p.projectId}`}</b>
+                            </td>
+                            <td>
+                              <b>{money(p.amount)}</b>
+                            </td>
+                            <td>{p.paymentMethod || '—'}</td>
+                            <td>
+                              <StatusBadge status={p.paymentStatus} />
+                            </td>
+                            <td>
+                              <small style={{ color: '#64748b', fontFamily: 'monospace' }}>
+                                {p.transactionId || '—'}
+                              </small>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="notice-strip">
+                    <Receipt size={16} /> No payments recorded yet for this client.
+                  </div>
+                )}
+              </div>
+
+              {/* Client Projects Overview */}
+              <div className="client-modal-section">
+                <div className="client-modal-section-header">
+                  <h3>
+                    <FolderKanban size={15} /> Client Projects ({clientSummary.projects.length})
+                  </h3>
+                  <span>All registered projects</span>
+                </div>
+
+                {clientSummary.loading ? (
+                  <LoadingState label="Loading client projects…" />
+                ) : clientSummary.projects.length ? (
+                  <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)' }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>PROJECT NAME</th>
+                          <th>SERVICE</th>
+                          <th>PROGRESS & STATUS</th>
+                          <th>BUDGET</th>
+                          <th>ACTION</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {clientSummary.projects.map(p => (
+                          <tr key={p.projectId}>
+                            <td>
+                              <b className="table-primary">{p.projectName}</b>
+                              <small style={{ display: 'block', color: '#94a3b8', fontSize: '11px', marginTop: '2px' }}>
+                                PRJ-{String(p.projectId).padStart(4, '0')}
+                              </small>
+                            </td>
+                            <td>{p.serviceName || '—'}</td>
+                            <td>
+                              <ProjectProgressBar
+                                compact
+                                percentage={p.progressPercentage}
+                                status={p.projectStatus}
+                                deadline={p.estimatedDeadline}
+                                completedDetails={p.completedDetails}
+                                projectName={p.projectName}
+                                projectId={p.projectId}
+                              />
+                            </td>
+                            <td>{money(p.totalAmount)}</td>
+                            <td>
+                              <Link
+                                to={`/admin/projects/${p.projectId}`}
+                                className="table-action"
+                                onClick={handleCloseDialog}
+                              >
+                                Manage <ArrowUpRight size={12} style={{ marginLeft: '2px' }} />
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="notice-strip">
+                    <FolderKanban size={16} /> No projects created yet for this client.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="client-modal-footer">
+              <Link
+                to={`/admin/projects?clientId=${selectedClient.clientId}&clientName=${encodeURIComponent(selectedClient.companyName)}`}
+                className="button button-primary"
+                onClick={handleCloseDialog}
+              >
+                View All Client Projects ({clientSummary.projects.length}) <ArrowUpRight size={13} />
+              </Link>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={handleCloseDialog}
+              >
+                Close
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
     </div>
   )
 }

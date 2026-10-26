@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import PageHeader from '../../components/ui/PageHeader'
 import StatCard from '../../components/ui/StatCard'
 import StatusBadge from '../../components/ui/StatusBadge'
+import ProjectProgressBar from '../../components/ui/ProjectProgressBar'
 import EmptyState from '../../components/ui/EmptyState'
 import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
@@ -27,7 +28,7 @@ export default function ClientDashboardPage() {
     {error&&<ErrorState message={error} onRetry={load}/>}
     <div className="dashboard-columns">
       <section className="surface-card"><div className="card-heading"><div><h2>Recent Projects</h2><p>Stay up to date with your latest work.</p></div><Link to="/projects" className="inline-link">View all <ArrowRight size={15}/></Link></div>
-        {loading?<LoadingState label="Loading projects…"/>:projects.length?<div className="table-wrap"><table className="data-table"><thead><tr><th>PROJECT NAME</th><th>SERVICE</th><th>STATUS</th><th>CREATED ON</th><th>ACTION</th></tr></thead><tbody>{projects.slice(0,5).map(p=><tr key={p.projectId}><td><b className="table-primary">{p.projectName}</b></td><td>{p.serviceName||'—'}</td><td><StatusBadge status={p.projectStatus}/></td><td>{formatDate(p.createdAt)}</td><td><Link className="table-action" to={`/projects/${p.projectId}`}>View</Link></td></tr>)}</tbody></table></div>:<EmptyState icon={FolderKanban} title="No projects yet" description="Browse services and create your first project." action={<Link className="button button-primary button-small" to="/services">Explore services <ArrowRight size={14}/></Link>}/>}
+        {loading?<LoadingState label="Loading projects…"/>:projects.length?<div className="table-wrap"><table className="data-table"><thead><tr><th>PROJECT NAME</th><th>SERVICE</th><th>PROGRESS & STATUS</th><th>CREATED ON</th><th>ACTION</th></tr></thead><tbody>{projects.slice(0,5).map(p=><tr key={p.projectId}><td><b className="table-primary">{p.projectName}</b></td><td>{p.serviceName||'—'}</td><td><ProjectProgressBar compact percentage={p.progressPercentage} status={p.projectStatus} deadline={p.estimatedDeadline} completedDetails={p.completedDetails} projectName={p.projectName} projectId={p.projectId}/></td><td>{formatDate(p.createdAt)}</td><td><Link className="table-action" to={`/projects/${p.projectId}`}>View</Link></td></tr>)}</tbody></table></div>:<EmptyState icon={FolderKanban} title="No projects yet" description="Browse services and create your first project." action={<Link className="button button-primary button-small" to="/services">Explore services <ArrowRight size={14}/></Link>}/>}
       </section>
       <section className="surface-card"><div className="card-heading"><div><h2>Our Services</h2><p>Choose a service to get started.</p></div><Link to="/services" className="icon-link"><ArrowRight size={16}/></Link></div>
         <div className="service-mini-grid">{services.slice(0,4).map((s,i)=><Link to={`/projects/new?serviceId=${s.serviceId}`} className="service-mini-card" key={s.serviceId}><span className={`service-mini-icon service-color-${i%4}`}><BriefcaseBusiness size={19}/></span><b>{s.name}</b><small>{s.description}</small><span className="mini-action">Book service <ArrowRight size={12}/></span></Link>)}</div>

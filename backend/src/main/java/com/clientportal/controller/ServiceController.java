@@ -21,12 +21,12 @@ public class ServiceController {
 
     @GetMapping("/services")
     public List<ServiceResponse> list() {
-        return repo.findByActiveTrue().stream().map(ServiceResponse::from).toList();
+        return repo.findByActiveTrueOrderByServiceIdAsc().stream().map(ServiceResponse::from).toList();
     }
 
     @GetMapping("/admin/services")
     public List<ServiceResponse> allForAdmin() {
-        return repo.findAll().stream().map(ServiceResponse::from).toList();
+        return repo.findAllByOrderByServiceIdAsc().stream().map(ServiceResponse::from).toList();
     }
 
     @PostMapping("/admin/services")

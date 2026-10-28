@@ -1,7 +1,22 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, CheckCircle2, CreditCard, Download, ExternalLink, FileText, Lock, ShieldCheck, Sparkles, Wallet, Zap } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Lock,
+  Receipt,
+  ShieldCheck,
+  Sparkles,
+  Wallet,
+  Zap
+} from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../services/api'
+import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import PageHeader from '../../components/ui/PageHeader'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -12,12 +27,21 @@ import { formatDate, money } from '../../utils/formatters'
 import { launchRazorpayCheckout } from '../../utils/razorpay'
 
 export default function PaymentsPage({ admin = false, embedded = false, project: providedProject }) {
+  const { user } = useAuth()
+  const isAdmin = Boolean(admin || user?.role === 'ADMIN')
+
   const params = useParams()
+  const navigate = useNavigate()
   const projectId = providedProject?.projectId || params.projectId
+
   const [project, setProject] = useState(providedProject || null)
   const [projects, setProjects] = useState([])
   const [summary, setSummary] = useState(null)
-  const [amount, setAmount] = useState('')
+
+  // Payment Selection Mode: 'FULL' | 'HALF' | 'CUSTOM'
+  const [payOption, setPayOption] = useState('FULL')
+  const [customAmount, setCustomAmount] = useState('')
+
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -41,17 +65,18 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
     }
   }
 
-  useEffect(() => {
-    if (projectId) load()
-    else loadProjects()
-  }, [projectId])
-
   async function loadProjects() {
     setLoading(true)
     setError('')
     try {
       const data = await api.get('/projects')
-      setProjects(Array.isArray(data) ? data : [])
+      const list = Array.isArray(data) ? data : []
+      setProjects(list)
+
+      // If client has only 1 project and accessed /payments directly, navigate straight to it
+      if (list.length === 1 && !isAdmin && !projectId) {
+        navigate(`/projects/${list[0].projectId}/payments`, { replace: true })
+      }
     } catch (e) {
       setError(e.message)
     } finally {
@@ -59,22 +84,39 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
     }
   }
 
-  const remaining = summary?.remainingAmount ?? project?.totalAmount ?? 0
+  useEffect(() => {
+    if (projectId) {
+      load()
+    } else {
+      loadProjects()
+    }
+  }, [projectId])
 
-  function setPresetAmount(amt) {
-    const val = Math.min(Number(amt), Number(remaining))
-    setAmount(val > 0 ? String(val) : '')
+  const totalCost = Number(summary?.totalAmount ?? project?.totalAmount ?? 0)
+  const paidCost = Number(summary?.paidAmount ?? 0)
+  const remaining = Math.max(0, Number(summary?.remainingAmount ?? (totalCost - paidCost)))
+  const paidPercent = totalCost > 0 ? Math.min(100, Math.round((paidCost / totalCost) * 100)) : 0
+
+  // Determine active amount to pay based on current option
+  let activePayAmount = 0
+  if (payOption === 'FULL') {
+    activePayAmount = remaining
+  } else if (payOption === 'HALF') {
+    activePayAmount = Math.round(remaining / 2)
+  } else if (payOption === 'CUSTOM') {
+    activePayAmount = Number(customAmount) || 0
   }
 
-  async function handleRazorpayPayment(e) {
+  async function handleInitiatePayment(e) {
     if (e) e.preventDefault()
-    const payAmt = Number(amount)
+    const payAmt = Number(activePayAmount)
+
     if (!payAmt || payAmt <= 0) {
-      setError('Please enter a valid amount greater than ₹0')
+      setError('Please select or enter a valid amount greater than ₹0')
       return
     }
     if (payAmt > remaining) {
-      setError(`Amount cannot exceed the remaining balance of ${money(remaining)}`)
+      setError(`Payment amount cannot exceed the remaining balance of ${money(remaining)}`)
       return
     }
 
@@ -89,14 +131,15 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
         notes: `Payment for project: ${project?.projectName || summary?.projectName || projectId}`
       })
 
-      // 2. Launch Razorpay Checkout Modal
+      // 2. Launch Razorpay Checkout Modal (or Sandbox dialog if test key)
       await launchRazorpayCheckout({
         order,
         onSuccess: async (verifyData) => {
           try {
             // 3. Verify signature on backend & record successful payment
             const verifiedPayment = await api.post(`/projects/${projectId}/payments/razorpay/verify`, verifyData)
-            setAmount('')
+            setCustomAmount('')
+            setPayOption('FULL')
             setSuccessInfo({
               paymentId: verifiedPayment.transactionId || verifyData.razorpayPaymentId,
               amount: verifiedPayment.amount,
@@ -125,44 +168,94 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
     }
   }
 
+  // ── VIEW 1: PROJECT PICKER (When on standalone /payments with multiple projects) ──
   if (!projectId) {
     return (
       <div className="page-stack">
         <PageHeader
-          eyebrow="PROJECT FINANCIALS"
-          title="Payments"
-          subtitle="Choose a project to view its Razorpay payment history and outstanding balance."
+          eyebrow={isAdmin ? "FINANCIAL OVERSIGHT" : "PROJECT FINANCIALS"}
+          title={isAdmin ? "Client Billing & Invoices" : "Payments & Invoices"}
+          subtitle={
+            isAdmin
+              ? "Review client project billing summaries, collection status, and verified transaction receipts."
+              : "Select a project below to review its billing summary, make online payments, and download receipts."
+          }
         />
+
         {error && <ErrorState message={error} onRetry={loadProjects} />}
+
         {loading ? (
-          <LoadingState label="Loading your projects…" />
+          <LoadingState label={isAdmin ? "Loading client project finances…" : "Loading your project finances…"} />
         ) : projects.length ? (
-          <div className="project-picker-grid">
-            {projects.map((p) => (
-              <Link
-                className="project-picker-card"
-                key={p.projectId}
-                to={admin ? `/admin/projects/${p.projectId}/payments` : `/projects/${p.projectId}/payments`}
-              >
-                <span className="project-picker-icon">
-                  <CreditCard size={20} />
-                </span>
-                <span className="project-picker-copy">
-                  <b>{p.projectName}</b>
-                  <small>{p.serviceName || 'Project payments'} · {p.projectStatus || '—'}</small>
-                </span>
-                <CreditCard size={17} />
-              </Link>
-            ))}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+            {projects.map((p) => {
+              const targetUrl = isAdmin ? `/admin/projects/${p.projectId}/payments` : `/projects/${p.projectId}/payments`
+              return (
+                <Link
+                  key={p.projectId}
+                  to={targetUrl}
+                  style={{
+                    background: '#fff',
+                    border: '1px solid var(--line)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '20px',
+                    textDecoration: 'none',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    boxShadow: 'var(--shadow)',
+                    transition: 'transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = '#0082f9'
+                    e.currentTarget.style.transform = 'translateY(-2px)'
+                    e.currentTarget.style.boxShadow = 'var(--shadow-md)'
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--line)'
+                    e.currentTarget.style.transform = 'none'
+                    e.currentTarget.style.boxShadow = 'var(--shadow)'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#0082f9' }}>
+                        {p.serviceName || 'PROJECT'}
+                      </span>
+                      <StatusBadge status={p.projectStatus} />
+                    </div>
+                    <h3 style={{ fontSize: '17px', margin: '0 0 6px', color: 'var(--text)' }}>
+                      {p.projectName}
+                    </h3>
+                    {p.companyName && (
+                      <span style={{ fontSize: '12.5px', color: '#64748b' }}>Client: {p.companyName}</span>
+                    )}
+                  </div>
+
+                  <div style={{ borderTop: '1px solid var(--line)', marginTop: '16px', paddingTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div>
+                      <small style={{ color: '#64748b', fontSize: '11px', display: 'block' }}>Total Budget</small>
+                      <b style={{ fontSize: '15px', color: 'var(--text)' }}>{money(p.totalAmount)}</b>
+                    </div>
+                    <span
+                      className={`button button-small ${isAdmin ? 'button-outline' : 'button-primary'}`}
+                      style={{ pointerEvents: 'none', fontSize: '12px', padding: '6px 14px' }}
+                    >
+                      {isAdmin ? 'View Financials →' : 'View & Pay →'}
+                    </span>
+                  </div>
+                </Link>
+              )
+            })}
           </div>
         ) : (
           !error && (
             <EmptyState
               icon={CreditCard}
               title="No projects available"
-              description="Payments are tracked separately for each project."
+              description={isAdmin ? "Project billing will appear here as client projects are created." : "Payments are linked directly to your active client projects."}
               action={
-                <Link className="button button-primary" to={admin ? '/admin/projects' : '/projects'}>
+                <Link className="button button-primary" to={isAdmin ? '/admin/projects' : '/projects'}>
                   View projects
                 </Link>
               }
@@ -173,48 +266,85 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
     )
   }
 
+  // ── VIEW 2: PROJECT PAYMENTS DASHBOARD (Clean, intuitive & simple) ──
   return (
     <div className={embedded ? 'embedded-page' : 'page-stack'}>
+      {/* Standalone Header (Back button + Page title) */}
       {!embedded && (
         <>
-          <Link className="back-link" to={admin ? `/admin/projects/${projectId}` : `/projects/${projectId}`}>
-            <ArrowLeft size={15} /> {project?.projectName || 'Project'}
+          <Link className="back-link" to={isAdmin ? `/admin/projects/${projectId}` : `/projects/${projectId}`}>
+            <ArrowLeft size={15} /> Back to {project?.projectName || 'Project'}
           </Link>
           <PageHeader
-            eyebrow="PROJECT FINANCIALS"
-            title={`Payment Gateway${project?.projectName ? ` — ${project.projectName}` : ''}`}
-            subtitle="Secure online payments powered by Razorpay for this project."
+            eyebrow={isAdmin ? "FINANCIAL OVERSIGHT" : "PROJECT BILLING & INVOICES"}
+            title={isAdmin ? `Financials — ${project?.projectName || 'Project'}` : `Payments — ${project?.projectName || 'Project'}`}
+            subtitle={
+              isAdmin
+                ? "Review client billing summary, collection progress, and verified Razorpay receipts."
+                : "Secure payments powered by Razorpay with instant verification and automated receipts."
+            }
           />
         </>
       )}
 
+      {/* Embedded Tab Header */}
       {embedded && (
-        <div className="embedded-toolbar">
-          <div>
-            <h2>Payments & Invoices — {project?.projectName || 'Project'}</h2>
-            <p>Make payments and view Razorpay transaction receipts for this project.</p>
-          </div>
+        <div style={{ marginBottom: '18px' }}>
+          <h2 style={{ fontSize: '19px', fontWeight: 700, margin: '0 0 4px', color: 'var(--text)' }}>
+            {isAdmin ? 'Project Billing & Financials' : 'Payments & Invoices'}
+          </h2>
+          <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
+            {isAdmin
+              ? "Review project financial summary, collection status, and verified transaction receipts."
+              : "Review project balance, make fast secure payments via Razorpay, and download receipts."}
+          </p>
         </div>
       )}
 
       {error && <ErrorState message={error} onRetry={load} />}
 
+      {/* Success Notification Banner */}
       {successInfo && (
-        <div className="notice-strip payment-success-banner">
-          <CheckCircle2 size={20} color="#16a34a" />
-          <div style={{ flex: 1 }}>
-            <b>Payment Successful!</b>
-            <p style={{ margin: '2px 0 0', fontSize: '13px' }}>
-              Razorpay Transaction ID: <code>{successInfo.paymentId}</code> of {money(successInfo.amount)} has been recorded.
-            </p>
+        <div
+          className="notice-strip"
+          style={{
+            background: '#f0fdf4',
+            border: '1px solid #86efac',
+            borderRadius: 'var(--radius-sm)',
+            padding: '14px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+            marginBottom: '16px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <CheckCircle2 size={22} style={{ color: '#16a34a', flexShrink: 0 }} />
+            <div>
+              <b style={{ color: '#15803d', fontSize: '14px' }}>Payment Successful & Verified!</b>
+              <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#166534' }}>
+                Transaction ID: <code>{successInfo.paymentId}</code> · Amount: <b>{money(successInfo.amount)}</b> recorded.
+              </p>
+            </div>
           </div>
           {successInfo.receiptUrl && (
             <a
               href={successInfo.receiptUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="button button-small button-outline"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              className="button button-small"
+              style={{
+                background: '#16a34a',
+                color: '#fff',
+                border: 'none',
+                fontWeight: 600,
+                fontSize: '12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}
             >
               <Download size={13} /> Download Receipt
             </a>
@@ -223,145 +353,402 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
       )}
 
       {loading ? (
-        <LoadingState label="Loading payment history…" />
+        <LoadingState label="Loading payment details…" />
       ) : (
         <>
-          <section className="payment-project-banner">
-            <div className="payment-banner-icon">
-              <Wallet size={20} />
-            </div>
-            <div>
-              <b>Project: {project?.projectName || summary?.projectName || `#${projectId}`}</b>
-              <small>All payments are securely processed and verified via Razorpay.</small>
-            </div>
-            <StatusBadge status={project?.projectStatus} />
-          </section>
+          {/* ══════════════════════════════════════════════════════════
+              UNIFIED 2-COLUMN BILLING & PAYMENT HUB
+              ══════════════════════════════════════════════════════════ */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+              gap: '18px',
+              alignItems: 'stretch',
+              marginBottom: '22px'
+            }}
+          >
+            {/* ── LEFT COLUMN: BALANCE & FINANCIAL PROGRESS ── */}
+            <section
+              className="surface-card"
+              style={{
+                padding: '24px',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                border: '1px solid var(--line)',
+                borderRadius: 'var(--radius-md)'
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 800, letterSpacing: '0.07em', color: '#64748b', textTransform: 'uppercase' }}>
+                    Project Balance
+                  </span>
+                  <span className={`status-badge ${remaining > 0 ? 'tone-warning' : 'tone-success'}`}>
+                    <i /> {remaining > 0 ? 'Payment Pending' : 'Fully Settled'}
+                  </span>
+                </div>
 
-          <div className="payment-stats">
-            <article>
-              <span>Total Project Cost</span>
-              <b>{money(summary?.totalAmount ?? project?.totalAmount)}</b>
-            </article>
-            <article>
-              <span>Paid (Verified)</span>
-              <b className="money-green">{money(summary?.paidAmount)}</b>
-            </article>
-            <article>
-              <span>Remaining Balance</span>
-              <b className={remaining > 0 ? 'text-amber' : 'money-green'}>
-                {money(remaining)}
-              </b>
-            </article>
+                <div style={{ margin: '6px 0 16px' }}>
+                  <span style={{ fontSize: '12.5px', color: '#64748b', display: 'block', marginBottom: '3px' }}>
+                    Outstanding Balance Due
+                  </span>
+                  <b style={{ fontSize: '32px', fontWeight: 800, color: remaining > 0 ? '#b45309' : '#16a34a', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
+                    {money(remaining)}
+                  </b>
+                </div>
+
+                {/* Visual Progress Bar */}
+                <div style={{ background: '#f1f5f9', borderRadius: '999px', height: '10px', overflow: 'hidden', margin: '16px 0 6px' }}>
+                  <div
+                    style={{
+                      width: `${paidPercent}%`,
+                      height: '100%',
+                      background: 'linear-gradient(90deg, #0082f9, #16a34a)',
+                      borderRadius: '999px',
+                      transition: 'width 0.4s ease'
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b', marginBottom: '18px' }}>
+                  <span><b>{paidPercent}%</b> paid ({money(paidCost)})</span>
+                  <span>Total {money(totalCost)}</span>
+                </div>
+
+                {/* Line Item Breakdown */}
+                <div style={{ borderTop: '1px solid var(--line)', paddingTop: '14px', display: 'grid', gap: '8px', fontSize: '13px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748b' }}>Total Project Budget:</span>
+                    <b style={{ color: 'var(--text)' }}>{money(totalCost)}</b>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#64748b' }}>Paid & Verified:</span>
+                    <b style={{ color: '#16a34a' }}>{money(paidCost)}</b>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--line)', paddingTop: '8px', marginTop: '2px' }}>
+                    <span style={{ fontWeight: 600, color: 'var(--text)' }}>Remaining Due:</span>
+                    <b style={{ color: remaining > 0 ? '#d97706' : '#16a34a', fontSize: '14px' }}>{money(remaining)}</b>
+                  </div>
+                </div>
+              </div>
+
+              {/* Trust Footer */}
+              <div style={{ marginTop: '20px', paddingTop: '14px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: '9px' }}>
+                <ShieldCheck size={18} style={{ color: '#16a34a', flexShrink: 0 }} />
+                <span style={{ fontSize: '12px', color: '#64748b', lineHeight: 1.4 }}>
+                  Verified gateway processing. Downloadable GST invoice generated immediately upon payment.
+                </span>
+              </div>
+            </section>
+
+            {/* ── RIGHT COLUMN: FAST 1-CLICK PAY BOX (CLIENT ONLY) ── */}
+            {!isAdmin && (
+              remaining > 0 ? (
+                <section
+                  className="surface-card"
+                  style={{
+                    padding: '24px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    border: '1.5px solid rgba(0, 130, 249, 0.25)',
+                    borderRadius: 'var(--radius-md)',
+                    background: '#ffffff'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: 'var(--text)' }}>
+                        Make a Payment
+                      </h2>
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          padding: '3px 8px',
+                          borderRadius: '4px',
+                          background: 'rgba(0, 130, 249, 0.1)',
+                          color: '#0082f9'
+                        }}
+                      >
+                        ⚡ RAZORPAY GATEWAY
+                      </span>
+                    </div>
+                    <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 16px', lineHeight: 1.45 }}>
+                      Select an amount to pay instantly using UPI, Debit/Credit Card, or Net Banking.
+                    </p>
+
+                    {/* Quick Amount Options (Pill buttons) */}
+                    <div style={{ display: 'grid', gridTemplateColumns: remaining >= 2000 ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: '8px', marginBottom: '16px' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayOption('FULL')
+                          setCustomAmount('')
+                          setError('')
+                        }}
+                        style={{
+                          padding: '10px 8px',
+                          borderRadius: 'var(--radius-sm)',
+                          border: payOption === 'FULL' ? '2px solid #0082f9' : '1px solid var(--line)',
+                          background: payOption === 'FULL' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
+                          color: payOption === 'FULL' ? '#0082f9' : 'var(--text)',
+                          fontWeight: 700,
+                          fontSize: '12px',
+                          cursor: 'pointer',
+                          textAlign: 'center',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
+                          Full Due
+                        </span>
+                        {money(remaining)}
+                      </button>
+
+                      {remaining >= 2000 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayOption('HALF')
+                            setCustomAmount('')
+                            setError('')
+                          }}
+                          style={{
+                            padding: '10px 8px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: payOption === 'HALF' ? '2px solid #0082f9' : '1px solid var(--line)',
+                            background: payOption === 'HALF' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
+                            color: payOption === 'HALF' ? '#0082f9' : 'var(--text)',
+                            fontWeight: 700,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            textAlign: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
+                            50% Due
+                          </span>
+                          {money(Math.round(remaining / 2))}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayOption('CUSTOM')
+                          setError('')
+                        }}
+                        style={{
+                          padding: '10px 8px',
+                          borderRadius: 'var(--radius-sm)',
+                          border: payOption === 'CUSTOM' ? '2px solid #0082f9' : '1px solid var(--line)',
+                          background: payOption === 'CUSTOM' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
+                          color: payOption === 'CUSTOM' ? '#0082f9' : 'var(--text)',
+                          fontWeight: 700,
+                          fontSize: '12px',
+                          cursor: 'pointer',
+                          textAlign: 'center',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
+                          Custom
+                        </span>
+                        Other Amount
+                      </button>
+                    </div>
+
+                    {/* Custom Amount Input Field (Only visible when Custom is selected) */}
+                    {payOption === 'CUSTOM' && (
+                      <div style={{ marginBottom: '16px' }}>
+                        <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text)', display: 'block', marginBottom: '6px' }}>
+                          Enter Custom Amount (₹):
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <span style={{ position: 'absolute', left: '12px', fontWeight: 700, color: '#64748b', fontSize: '15px' }}>
+                            ₹
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={remaining}
+                            step="any"
+                            value={customAmount}
+                            onChange={(e) => setCustomAmount(e.target.value)}
+                            placeholder={`e.g. ${Math.min(remaining, 10000)}`}
+                            autoFocus
+                            style={{
+                              width: '100%',
+                              padding: '9px 12px 9px 28px',
+                              fontSize: '15px',
+                              fontWeight: 700,
+                              borderRadius: 'var(--radius-sm)',
+                              border: '1px solid var(--line)',
+                              background: '#fff',
+                              color: 'var(--text)'
+                            }}
+                          />
+                        </div>
+                        <small style={{ color: '#64748b', fontSize: '11.5px', marginTop: '4px', display: 'block' }}>
+                          You can pay any amount between ₹1 and {money(remaining)}.
+                        </small>
+                      </div>
+                    )}
+
+                    {/* Big Reassuring Pay Button */}
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      disabled={busy || !activePayAmount || activePayAmount <= 0 || activePayAmount > remaining}
+                      onClick={handleInitiatePayment}
+                      style={{
+                        width: '100%',
+                        height: '46px',
+                        fontSize: '15px',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        boxShadow: '0 4px 14px rgba(0, 130, 249, 0.3)',
+                        cursor: busy ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      <Lock size={16} />
+                      {busy ? 'Initiating Gateway…' : `Pay ${money(activePayAmount)} Securely`}
+                    </button>
+                  </div>
+
+                  {/* Accepted Payment Methods */}
+                  <div style={{ marginTop: '18px', paddingTop: '12px', borderTop: '1px solid var(--line)', textAlign: 'center' }}>
+                    <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                      Accepted: <b>UPI</b> (Google Pay, PhonePe, Paytm) · <b>Cards</b> · <b>Net Banking</b>
+                    </span>
+                  </div>
+                </section>
+              ) : (
+                /* Fully Settled Celebration Card */
+                <section
+                  className="surface-card"
+                  style={{
+                    padding: '24px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    background: '#f0fdf4',
+                    border: '1.5px solid #86efac',
+                    borderRadius: 'var(--radius-md)'
+                  }}
+                >
+                  <CheckCircle2 size={46} style={{ color: '#16a34a', marginBottom: '12px' }} />
+                  <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#15803d', margin: '0 0 6px' }}>
+                    Project Settled in Full
+                  </h3>
+                  <p style={{ fontSize: '13px', color: '#166534', margin: 0, maxWidth: '280px', lineHeight: 1.5 }}>
+                    All invoices and project milestones have been settled in full. No payment is pending!
+                  </p>
+                </section>
+              )
+            )}
+
+            {/* ── ADMIN OVERSIGHT CARD (ADMIN VIEW ONLY) ── */}
+            {isAdmin && (
+              <section
+                className="surface-card"
+                style={{
+                  padding: '24px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  border: '1px solid var(--line)',
+                  borderRadius: 'var(--radius-md)',
+                  background: '#f8fafc'
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--text)' }}>
+                      Client Billing Oversight
+                    </h3>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        background: '#e2e8f0',
+                        color: '#475569'
+                      }}
+                    >
+                      VIEW ONLY
+                    </span>
+                  </div>
+                  <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 16px', lineHeight: 1.5 }}>
+                    Payments are initiated directly by clients via the integrated Razorpay gateway. Admins have view-only access to track collections and audit receipts.
+                  </p>
+
+                  <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', padding: '14px', display: 'grid', gap: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: '#64748b' }}>Client Account:</span>
+                      <b>{project?.companyName || project?.clientName || 'Assigned Client'}</b>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: '#64748b' }}>Total Contract Budget:</span>
+                      <b style={{ color: 'var(--text)' }}>{money(totalCost)}</b>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: '#64748b' }}>Amount Collected:</span>
+                      <b style={{ color: '#16a34a' }}>{money(paidCost)} ({paidPercent}%)</b>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', borderTop: '1px dashed var(--line)', paddingTop: '8px', marginTop: '2px' }}>
+                      <span style={{ color: '#64748b', fontWeight: 600 }}>Outstanding Client Due:</span>
+                      <b style={{ color: remaining > 0 ? '#d97706' : '#16a34a', fontSize: '14px' }}>
+                        {remaining > 0 ? money(remaining) : '100% Fully Settled'}
+                      </b>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '12px', color: '#64748b' }}>
+                    Payment gateway is locked to client portal sessions.
+                  </span>
+                </div>
+              </section>
+            )}
           </div>
 
-          {/* Razorpay Payment Card (Client only) */}
-          {!admin && (
-            remaining > 0 ? (
-              <form className="surface-card razorpay-pay-card" onSubmit={handleRazorpayPayment}>
-                <div className="razorpay-card-header">
-                  <div>
-                    <div className="razorpay-badge-row">
-                      <span className="razorpay-logo-tag">
-                        <Zap size={13} fill="#0082f9" color="#0082f9" /> RAZORPAY GATEWAY
-                      </span>
-                      <span className="razorpay-security-pill">
-                        <Lock size={11} /> 256-Bit SSL Encrypted
-                      </span>
-                    </div>
-                    <h2>Pay with Razorpay</h2>
-                    <p>Pay your project balance instantly using UPI (Google Pay, PhonePe, Paytm), Debit/Credit Cards, or Net Banking.</p>
-                  </div>
-                </div>
-
-                <div className="razorpay-preset-row">
-                  <span className="preset-label">Quick amounts:</span>
-                  <button
-                    type="button"
-                    className="button button-outline button-small"
-                    onClick={() => setPresetAmount(remaining)}
-                  >
-                    Full Balance ({money(remaining)})
-                  </button>
-                  {remaining >= 2000 && (
-                    <button
-                      type="button"
-                      className="button button-outline button-small"
-                      onClick={() => setPresetAmount(Math.round(remaining / 2))}
-                    >
-                      50% ({money(Math.round(remaining / 2))})
-                    </button>
-                  )}
-                  {remaining >= 4000 && (
-                    <button
-                      type="button"
-                      className="button button-outline button-small"
-                      onClick={() => setPresetAmount(Math.round(remaining / 4))}
-                    >
-                      25% ({money(Math.round(remaining / 4))})
-                    </button>
-                  )}
-                </div>
-
-                <div className="razorpay-form-row">
-                  <label className="form-field" style={{ flex: 1, minWidth: '220px' }}>
-                    <span>Amount to Pay (₹)</span>
-                    <div className="currency-input-wrap">
-                      <span className="currency-symbol">₹</span>
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        step="any"
-                        max={remaining}
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        placeholder="Enter amount to pay"
-                        className="currency-input"
-                      />
-                    </div>
-                  </label>
-
-                  <div className="razorpay-action-col">
-                    <button
-                      type="submit"
-                      className="button button-primary razorpay-submit-btn"
-                      disabled={busy || !amount || Number(amount) <= 0}
-                    >
-                      <CreditCard size={17} />
-                      {busy ? 'Initiating Razorpay…' : `Pay ${amount ? money(amount) : ''} with Razorpay`}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="razorpay-trust-strip">
-                  <div className="trust-item">
-                    <ShieldCheck size={16} color="#16a34a" />
-                    <span>Instant Verification & Automated Receipt</span>
-                  </div>
-                  <div className="trust-methods">
-                    <span>Accepted: UPI · GPay · PhonePe · Visa · Mastercard · RuPay · NetBanking</span>
-                  </div>
-                </div>
-              </form>
-            ) : (
-              <div className="surface-card fully-paid-card">
-                <CheckCircle2 size={32} color="#16a34a" />
-                <div>
-                  <h3>Project Fully Paid</h3>
-                  <p>All project milestones and invoices have been settled in full. No payment is pending.</p>
-                </div>
-              </div>
-            )
-          )}
-
-          {/* Transactions Ledger */}
-          <section className="surface-card table-card payment-history-table">
-            <div className="card-heading">
+          {/* ══════════════════════════════════════════════════════════
+              PAYMENT RECEIPTS & TRANSACTION HISTORY (CLEAN TABLE)
+              ══════════════════════════════════════════════════════════ */}
+          <section
+            className="surface-card"
+            style={{
+              padding: '20px 22px',
+              border: '1px solid var(--line)',
+              borderRadius: 'var(--radius-md)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
               <div>
-                <h2>Razorpay Transactions</h2>
-                <p>Verified gateway payment history for this project.</p>
+                <h3 style={{ fontSize: '17px', fontWeight: 700, margin: '0 0 3px', color: 'var(--text)' }}>
+                  Payment History & Receipts
+                </h3>
+                <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
+                  Verified Razorpay transaction records and official downloadable invoices.
+                </p>
               </div>
-              <CreditCard size={18} />
+
+              {summary?.payments?.length ? (
+                <span className="status-badge tone-info" style={{ fontSize: '11.5px' }}>
+                  <i /> {summary.payments.length} payment{summary.payments.length === 1 ? '' : 's'} recorded
+                </span>
+              ) : null}
             </div>
 
             {summary?.payments?.length ? (
@@ -371,21 +758,35 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                     <tr>
                       <th>PAYMENT DATE</th>
                       <th>AMOUNT</th>
-                      <th>GATEWAY METHOD</th>
+                      <th>METHOD</th>
                       <th>STATUS</th>
-                      <th>TRANSACTION ID</th>
-                      <th>RECEIPT / INVOICE</th>
+                      <th>TRANSACTION REF</th>
+                      <th style={{ textAlign: 'right' }}>RECEIPT / INVOICE</th>
                     </tr>
                   </thead>
                   <tbody>
                     {summary.payments.map((p) => (
                       <tr key={p.paymentId}>
-                        <td>{formatDate(p.paymentDate)}</td>
-                        <td>
-                          <b className="table-primary">{money(p.amount)}</b>
+                        <td style={{ fontSize: '13px', color: 'var(--text)' }}>
+                          {formatDate(p.paymentDate)}
                         </td>
                         <td>
-                          <span className="razorpay-method-pill">
+                          <b style={{ fontSize: '14px', color: '#16a34a' }}>{money(p.amount)}</b>
+                        </td>
+                        <td>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              background: 'rgba(0, 130, 249, 0.08)',
+                              color: '#0082f9',
+                              padding: '2px 8px',
+                              borderRadius: '4px'
+                            }}
+                          >
                             <Zap size={11} /> {p.paymentMethod || 'RAZORPAY'}
                           </span>
                         </td>
@@ -393,23 +794,34 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                           <StatusBadge status={p.paymentStatus} />
                         </td>
                         <td>
-                          <small style={{ fontFamily: 'monospace', color: '#475569' }}>
-                            {p.transactionId || p.orderId || '—'}
-                          </small>
+                          <code style={{ fontSize: '11.5px', color: '#475569', background: '#f8fafc', padding: '2px 6px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
+                            {p.transactionId || p.orderId || `TXN-${p.paymentId}`}
+                          </code>
                         </td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           {p.receiptUrl ? (
                             <a
                               href={p.receiptUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="table-action button-link"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                              className="button button-small button-outline"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', padding: '4px 10px' }}
                             >
                               <Download size={12} /> Receipt
                             </a>
                           ) : (
-                            <span style={{ color: '#94a3b8', fontSize: '12px' }}>—</span>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '11.5px',
+                                color: '#16a34a',
+                                fontWeight: 600
+                              }}
+                            >
+                              <CheckCircle2 size={13} /> Verified
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -419,9 +831,13 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
               </div>
             ) : (
               <EmptyState
-                icon={CreditCard}
-                title="No Razorpay payments yet"
-                description="Payments made through Razorpay will be recorded here with official receipts."
+                icon={Receipt}
+                title="No payments recorded yet"
+                description={
+                  isAdmin
+                    ? "No payments have been received for this project yet. Recorded transactions and downloadable receipts will appear here."
+                    : "When you make a payment, your verified transaction details and downloadable receipts will appear here."
+                }
               />
             )}
           </section>

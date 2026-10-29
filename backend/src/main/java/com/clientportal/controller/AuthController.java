@@ -39,7 +39,8 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public MessageResponse register(@Valid @RequestBody RegisterRequest request) {
-        if (clients.existsByEmailIgnoreCase(request.email())) {
+        String email = request.email().trim().toLowerCase();
+        if (email.equalsIgnoreCase(adminEmail) || clients.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
         }
 
@@ -47,7 +48,7 @@ public class AuthController {
         client.setCompanyName(request.companyName().trim());
         client.setCompanyAddress(request.companyAddress());
         client.setCity(request.city());
-        client.setEmail(request.email().trim().toLowerCase());
+        client.setEmail(email);
         client.setPhone(request.phone());
         client.setPasswordHash(encoder.encode(request.password()));
         clients.save(client);

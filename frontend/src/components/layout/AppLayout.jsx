@@ -17,19 +17,25 @@ export default function AppLayout() {
   const [openTicketCount, setOpenTicketCount] = useState(0)
 
   useEffect(() => {
-    if (!isAdmin) return
     let active = true
     async function loadAlerts() {
       try {
-        const [crs, tkts] = await Promise.all([
-          api.get('/admin/change-requests').catch(() => []),
-          api.get('/admin/tickets').catch(() => [])
-        ])
-        if (!active) return
-        const pCr = (Array.isArray(crs) ? crs : []).filter(c => c.status === 'SUBMITTED' || c.status === 'IN_REVIEW').length
-        const pTk = (Array.isArray(tkts) ? tkts : []).filter(t => t.status === 'OPEN' || t.status === 'IN_PROGRESS' || t.status === 'WAITING_FOR_CLIENT').length
-        setPendingFeedbackCount(pCr)
-        setOpenTicketCount(pTk)
+        if (isAdmin) {
+          const [crs, tkts] = await Promise.all([
+            api.get('/admin/change-requests').catch(() => []),
+            api.get('/admin/tickets').catch(() => [])
+          ])
+          if (!active) return
+          const pCr = (Array.isArray(crs) ? crs : []).filter(c => c.status === 'SUBMITTED' || c.status === 'IN_REVIEW').length
+          const pTk = (Array.isArray(tkts) ? tkts : []).filter(t => t.status === 'OPEN' || t.status === 'IN_PROGRESS' || t.status === 'WAITING_FOR_CLIENT').length
+          setPendingFeedbackCount(pCr)
+          setOpenTicketCount(pTk)
+        } else {
+          const tkts = await api.get('/tickets').catch(() => [])
+          if (!active) return
+          const clientPendingTk = (Array.isArray(tkts) ? tkts : []).filter(t => t.status === 'WAITING_FOR_CLIENT').length
+          setOpenTicketCount(clientPendingTk)
+        }
       } catch {}
     }
     loadAlerts()
@@ -51,7 +57,7 @@ export default function AppLayout() {
     { label: 'My Projects', path: '/projects', icon: FolderKanban },
     { label: 'Documents', path: '/documents', icon: FileText },
     { label: 'Payments', path: '/payments', icon: CreditCard },
-    { label: 'Support & Helpdesk', path: '/support', icon: LifeBuoy }
+    { label: 'Support & Helpdesk', path: '/support', icon: LifeBuoy, badge: openTicketCount, badgeColor: '#0082f9' }
   ]
   const title = (() => {
     if (location.pathname.includes('documents')) return 'Documents'

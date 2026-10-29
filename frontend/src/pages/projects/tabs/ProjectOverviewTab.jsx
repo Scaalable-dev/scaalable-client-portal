@@ -21,12 +21,15 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../services/api'
+import { useAuth } from '../../../context/AuthContext'
 import { useToast } from '../../../context/ToastContext'
 import { formatDate, initials, money } from '../../../utils/formatters'
 import ProjectProgressBar from '../../../components/ui/ProjectProgressBar'
 import { launchRazorpayCheckout } from '../../../utils/razorpay'
 
 export default function ProjectOverviewTab({ project }) {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const [payments, setPayments] = useState(null)
   const [paying, setPaying] = useState(false)
   const toast = useToast()
@@ -361,16 +364,26 @@ export default function ProjectOverviewTab({ project }) {
               </div>
 
               {remaining > 0 ? (
-                <button
-                  type="button"
-                  className="button button-primary button-small"
-                  onClick={handleQuickPay}
-                  disabled={paying}
-                  style={{ width: '100%', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                >
-                  <Zap size={14} fill="#fff" />
-                  {paying ? 'Opening Razorpay…' : `Pay Balance (${money(remaining)}) with Razorpay`}
-                </button>
+                isAdmin ? (
+                  <Link
+                    to={`/projects/${project.projectId}/payments`}
+                    className="button button-outline button-small"
+                    style={{ width: '100%', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                  >
+                    <CreditCard size={14} /> View Project Payments & Financials →
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="button button-primary button-small"
+                    onClick={handleQuickPay}
+                    disabled={paying}
+                    style={{ width: '100%', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                  >
+                    <Zap size={14} fill="#fff" />
+                    {paying ? 'Opening Razorpay…' : `Pay Balance (${money(remaining)}) with Razorpay`}
+                  </button>
+                )
               ) : (
                 <div style={{ marginTop: '10px', fontSize: '11.5px', color: '#16a34a', display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <CheckCircle2 size={13} /> All invoices settled via Razorpay

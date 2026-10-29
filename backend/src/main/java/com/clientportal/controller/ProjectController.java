@@ -1,5 +1,6 @@
 package com.clientportal.controller;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -21,10 +22,12 @@ import com.clientportal.dto.project.ProjectResponse;
 import com.clientportal.dto.project.UpdateProjectAmountRequest;
 import com.clientportal.dto.project.UpdateProjectStatusRequest;
 import com.clientportal.entity.Client;
+import com.clientportal.entity.PaymentStatus;
 import com.clientportal.entity.Project;
 import com.clientportal.entity.ProjectStatus;
 import com.clientportal.entity.ServiceEntity;
 import com.clientportal.repository.ClientRepository;
+import com.clientportal.repository.PaymentRepository;
 import com.clientportal.repository.ProjectRepository;
 import com.clientportal.repository.ServiceRepository;
 import com.clientportal.service.AccessService;
@@ -39,17 +42,20 @@ public class ProjectController {
     private final ClientRepository clients;
     private final ServiceRepository services;
     private final AccessService access;
+    private final PaymentRepository payments;
 
     public ProjectController(
             ProjectRepository projects,
             ClientRepository clients,
             ServiceRepository services,
-            AccessService access) {
+            AccessService access,
+            PaymentRepository payments) {
 
         this.projects = projects;
         this.clients = clients;
         this.services = services;
         this.access = access;
+        this.payments = payments;
     }
 
     // Get all projects:
@@ -231,6 +237,14 @@ public class ProjectController {
                 HttpStatus.NOT_FOUND,
                 "Project not found"
             ));
+
+        BigDecimal alreadyPaid = payments.sumAmountByProject_ProjectIdAndPaymentStatus(id, PaymentStatus.SUCCESS);
+        if (alreadyPaid != null && request.totalAmount().compareTo(alreadyPaid) < 0) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Project budget cannot be reduced below already collected payments (₹" + alreadyPaid + ")"
+            );
+        }
 
         project.setTotalAmount(request.totalAmount());
 

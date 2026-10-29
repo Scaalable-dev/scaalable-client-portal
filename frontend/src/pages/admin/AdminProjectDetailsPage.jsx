@@ -143,6 +143,7 @@ export default function AdminProjectDetailsPage() {
       await load()
     } catch (e) {
       setError(e.message)
+      toast('Failed to update project details: ' + e.message)
     } finally {
       setBusy(false)
     }
@@ -157,6 +158,7 @@ export default function AdminProjectDetailsPage() {
       await load()
     } catch (e) {
       setError(e.message)
+      toast('Failed to update budget: ' + e.message)
     } finally {
       setBusy(false)
     }

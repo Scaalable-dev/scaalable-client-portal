@@ -22,7 +22,7 @@ import {
 import { Link } from 'react-router-dom'
 import { api } from '../../../services/api'
 import { useToast } from '../../../context/ToastContext'
-import { formatDate, money } from '../../../utils/formatters'
+import { formatDate, initials, money } from '../../../utils/formatters'
 import ProjectProgressBar from '../../../components/ui/ProjectProgressBar'
 import { launchRazorpayCheckout } from '../../../utils/razorpay'
 
@@ -283,12 +283,7 @@ export default function ProjectOverviewTab({ project }) {
                   flexShrink: 0
                 }}
               >
-                {pmName
-                  .split(' ')
-                  .map((w) => w[0])
-                  .slice(0, 2)
-                  .join('')
-                  .toUpperCase()}
+                {initials(pmName)}
               </div>
 
               <div>

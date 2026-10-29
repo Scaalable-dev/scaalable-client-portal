@@ -14,7 +14,7 @@ import { api } from '../../../services/api'
 import StatCard from '../../../components/ui/StatCard'
 import LoadingState from '../../../components/ui/LoadingState'
 import ErrorState from '../../../components/ui/ErrorState'
-import { formatDate } from '../../../utils/formatters'
+import { formatDate, statusLabel } from '../../../utils/formatters'
 
 export default function ProjectMilestonesTab({ project }) {
   const [milestones, setMilestones] = useState([])
@@ -103,7 +103,7 @@ export default function ProjectMilestonesTab({ project }) {
         <StatCard
           icon={Award}
           label="Current Lifecycle Status"
-          value={project.projectStatus || 'PENDING'}
+          value={statusLabel(project.projectStatus)}
           note="Verified by PM"
           tone="amber"
         />

@@ -335,6 +335,7 @@ export default function ClientsPage() {
         closedby="any"
         aria-labelledby="client-summary-title"
         className="client-summary-dialog"
+        onClose={handleCloseDialog}
         onCancel={e => {
           e.preventDefault()
           handleCloseDialog()

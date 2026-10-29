@@ -326,11 +326,15 @@ export default function ProjectSupportTab({ project }) {
                       {/* File attachment link */}
                       {m.attachmentUrl && (
                         <div style={{ marginTop: '10px' }}>
-                          <a
-                            href={`/api/tickets/attachments/${m.attachmentUrl}`}
-                            download={m.attachmentName || 'attachment'}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await api.download(`/tickets/attachments/${m.attachmentUrl}`, m.attachmentName || 'attachment')
+                              } catch (err) {
+                                toast(err.message || 'Could not download attachment.')
+                              }
+                            }}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -341,11 +345,12 @@ export default function ProjectSupportTab({ project }) {
                               background: '#fff',
                               border: '1px solid #cbd5e1',
                               padding: '5px 10px',
-                              borderRadius: '6px'
+                              borderRadius: '6px',
+                              cursor: 'pointer'
                             }}
                           >
-                            <Paperclip size={13} /> {m.attachmentName || 'View Attachment'} <Download size={12} />
-                          </a>
+                            <Paperclip size={13} /> {m.attachmentName || 'Download Attachment'} <Download size={12} />
+                          </button>
                         </div>
                       )}
                     </div>

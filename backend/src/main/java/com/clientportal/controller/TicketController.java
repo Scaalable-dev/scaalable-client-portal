@@ -144,6 +144,13 @@ public class TicketController {
             MultipartFile file,
             Authentication authentication) throws IOException {
 
+        if (subject == null || subject.trim().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Subject is required and cannot be blank.");
+        }
+        if (description == null || description.trim().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description is required and cannot be blank.");
+        }
+
         Project project = null;
         Client client;
 
@@ -312,11 +319,16 @@ public class TicketController {
     public ResponseEntity<Resource> downloadAttachment(
             @PathVariable String filename) throws IOException {
 
+        // Prevent path traversal
+        if (filename == null || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid attachment filename");
+        }
+
         Path path = uploadDir.resolve("tickets").resolve(filename).normalize();
-        if (!Files.exists(path)) {
+        if (!path.startsWith(uploadDir) || !Files.exists(path)) {
             // fallback check directly in uploadDir
             path = uploadDir.resolve(filename).normalize();
-            if (!Files.exists(path)) {
+            if (!path.startsWith(uploadDir) || !Files.exists(path)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found");
             }
         }
@@ -325,9 +337,10 @@ public class TicketController {
         String contentType = Files.probeContentType(path);
         if (contentType == null) contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
 
+        String safeFileName = filename.replaceAll("[^a-zA-Z0-9._-]", "_");
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeFileName + "\"")
                 .body(resource);
     }
 

@@ -45,17 +45,29 @@ export const api = {
   }),
   async download(path, fileName) {
     const token = localStorage.getItem('cp_token')
-    const response = await axios.get(`${baseURL}${path}`, {
-      responseType: 'blob',
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
-    const url = URL.createObjectURL(response.data)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = fileName || 'document'
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    URL.revokeObjectURL(url)
+    const cleanPath = path.startsWith('/api/') ? path.slice(4) : (path.startsWith('/') ? path : `/${path}`)
+    try {
+      const response = await axios.get(`${baseURL}${cleanPath}`, {
+        responseType: 'blob',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      })
+      const url = URL.createObjectURL(response.data)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = fileName || 'document'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      if (err.response && err.response.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text()
+          const json = JSON.parse(text)
+          throw new Error(json.message || json.error || 'Failed to download file.')
+        } catch {}
+      }
+      throw err
+    }
   }
 }

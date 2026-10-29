@@ -538,11 +538,15 @@ export default function AdminSupportTicketsPage() {
 
                     {m.attachmentUrl && (
                       <div style={{ marginTop: '10px' }}>
-                        <a
-                          href={`/api/tickets/attachments/${m.attachmentUrl}`}
-                          download={m.attachmentName || 'attachment'}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.download(`/tickets/attachments/${m.attachmentUrl}`, m.attachmentName || 'attachment')
+                            } catch (err) {
+                              toast(err.message || 'Could not download attachment.')
+                            }
+                          }}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -554,11 +558,11 @@ export default function AdminSupportTicketsPage() {
                             border: '1px solid #cbd5e1',
                             padding: '5px 10px',
                             borderRadius: '4px',
-                            textDecoration: 'none'
+                            cursor: 'pointer'
                           }}
                         >
                           <Download size={13} /> {m.attachmentName || 'Download Attachment'}
-                        </a>
+                        </button>
                       </div>
                     )}
                   </div>

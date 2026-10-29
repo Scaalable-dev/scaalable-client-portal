@@ -92,7 +92,7 @@ export default function ProjectFeedbackTab({ project }) {
     try {
       await api.delete(`/projects/${project.projectId}/change-requests/${id}`)
       toast('Change request removed.')
-      loadRequests()
+      await loadRequests()
     } catch (e) {
       toast('Failed to delete: ' + e.message)
     } finally {

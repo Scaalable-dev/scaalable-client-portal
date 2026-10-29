@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CreditCard, Download, ExternalLink, RefreshCw, Zap } from 'lucide-react'
 import { api } from '../../services/api'
+import { useToast } from '../../context/ToastContext'
 import PageHeader from '../../components/ui/PageHeader'
 import StatCard from '../../components/ui/StatCard'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -14,6 +15,7 @@ export default function AdminPaymentReportsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('ALL')
+  const toast = useToast()
 
   async function load() {
     setLoading(true)
@@ -159,15 +161,31 @@ export default function AdminPaymentReportsPage() {
                     </td>
                     <td>
                       {p.receiptUrl ? (
-                        <a
-                          href={p.receiptUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.download(p.receiptUrl, `Receipt-${p.transactionId || p.paymentId}.html`)
+                            } catch (err) {
+                              toast(err.message || 'Could not download receipt.')
+                            }
+                          }}
                           className="table-action button-link"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px',
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            color: '#0082f9',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            fontWeight: 600
+                          }}
                         >
                           <Download size={12} /> Receipt
-                        </a>
+                        </button>
                       ) : (
                         <span style={{ color: '#94a3b8', fontSize: '12px' }}>—</span>
                       )}

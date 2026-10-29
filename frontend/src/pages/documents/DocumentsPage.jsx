@@ -142,7 +142,7 @@ export default function DocumentsPage({ admin = false, embedded = false, project
   const uploadAction = !isReadOnly ? (
     <label className="button button-primary file-button">
       <Plus size={16} /> Upload Document
-      <input type="file" onChange={e => setFile(e.target.files?.[0] || null)} />
+      <input type="file" onChange={e => { setFile(e.target.files?.[0] || null); e.target.value = '' }} />
     </label>
   ) : null
 
@@ -184,7 +184,7 @@ export default function DocumentsPage({ admin = false, embedded = false, project
           {!isReadOnly && (
             <label className="button button-primary file-button">
               <Plus size={15} /> Upload Document
-              <input type="file" onChange={e => setFile(e.target.files?.[0] || null)} />
+              <input type="file" onChange={e => { setFile(e.target.files?.[0] || null); e.target.value = '' }} />
             </label>
           )}
         </div>

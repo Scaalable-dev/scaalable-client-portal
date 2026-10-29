@@ -330,10 +330,15 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
             </div>
           </div>
           {successInfo.receiptUrl && (
-            <a
-              href={successInfo.receiptUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await api.download(successInfo.receiptUrl, `Receipt-${successInfo.paymentId}.html`)
+                } catch (err) {
+                  toast(err.message || 'Could not download receipt.')
+                }
+              }}
               className="button button-small"
               style={{
                 background: '#16a34a',
@@ -343,11 +348,12 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                 fontSize: '12px',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '5px'
+                gap: '5px',
+                cursor: 'pointer'
               }}
             >
               <Download size={13} /> Download Receipt
-            </a>
+            </button>
           )}
         </div>
       )}
@@ -800,15 +806,20 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           {p.receiptUrl ? (
-                            <a
-                              href={p.receiptUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api.download(p.receiptUrl, `Receipt-${p.transactionId || p.paymentId}.html`)
+                                } catch (err) {
+                                  toast(err.message || 'Could not download receipt.')
+                                }
+                              }}
                               className="button button-small button-outline"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', padding: '4px 10px' }}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', padding: '4px 10px', cursor: 'pointer' }}
                             >
                               <Download size={12} /> Receipt
-                            </a>
+                            </button>
                           ) : (
                             <span
                               style={{

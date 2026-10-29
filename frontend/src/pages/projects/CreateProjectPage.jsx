@@ -54,6 +54,25 @@ export default function CreateProjectPage() {
 
   async function submit(e) {
     e.preventDefault()
+
+    const costAmt = Number(form.totalAmount)
+    if (!costAmt || costAmt <= 0) {
+      setError('Please enter a valid agreed project cost greater than ₹0.')
+      return
+    }
+
+    if (payAdvance) {
+      const advAmt = Number(advanceAmount)
+      if (!advAmt || advAmt <= 0) {
+        setError('Please enter a valid advance payment amount, or uncheck the advance payment option.')
+        return
+      }
+      if (advAmt > costAmt) {
+        setError(`Advance payment cannot exceed the total project cost of ${money(costAmt)}.`)
+        return
+      }
+    }
+
     setBusy(true)
     setError('')
 
@@ -258,12 +277,30 @@ export default function CreateProjectPage() {
 
         <div className="form-field">
           <span>Upload Scope / Requirements (Optional)</span>
-          <label className="file-drop">
-            <CloudUpload size={24} />
-            <b>{file ? file.name : 'Choose file or drag and drop'}</b>
-            <small>PDF, DOC, DOCX, JPG, PNG (Max 20MB)</small>
-            <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label className="file-drop" style={{ flex: 1 }}>
+              <CloudUpload size={24} />
+              <b>{file ? file.name : 'Choose file or drag and drop'}</b>
+              <small>PDF, DOC, DOCX, JPG, PNG (Max 20MB)</small>
+              <input
+                type="file"
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] || null)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            {file && (
+              <button
+                type="button"
+                className="button button-outline button-small"
+                style={{ color: '#ef4444' }}
+                onClick={() => setFile(null)}
+              >
+                Remove
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="form-actions">

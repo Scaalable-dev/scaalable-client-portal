@@ -29,6 +29,9 @@ public class DashboardController {
     // Dashboard intentionally contains no money-related fields.
     @GetMapping("/client")
     public ClientDashboardResponse client(Authentication authentication) {
+        if (access.isAdmin(authentication)) {
+            return new ClientDashboardResponse(0, 0, 0, 0);
+        }
         Long clientId = access.clientId(authentication);
         var mine = projects.findByClient_ClientId(clientId);
         return new ClientDashboardResponse(

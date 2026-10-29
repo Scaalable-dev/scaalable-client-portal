@@ -14,7 +14,7 @@ import { formatDate } from '../../utils/formatters'
 
 export default function ClientDashboardPage() {
   const {user}=useAuth(); const [projects,setProjects]=useState([]); const [services,setServices]=useState([]); const [dashboard,setDashboard]=useState(null); const [loading,setLoading]=useState(true); const [error,setError]=useState('')
-  async function load(){setLoading(true);setError('');try{const [p,s,d]=await Promise.all([api.get('/projects'),api.get('/services',{public:true}),api.get('/dashboard/client')]);setProjects(Array.isArray(p)?p:[]);setServices(Array.isArray(s)?s:[]);setDashboard(d)}catch(e){setError(e.message)}finally{setLoading(false)}}
+  async function load(){setLoading(true);setError('');try{const [p,s,d]=await Promise.all([api.get('/projects').catch(()=>[]),api.get('/services',{public:true}).catch(()=>[]),api.get('/dashboard/client').catch(()=>null)]);setProjects(Array.isArray(p)?p:[]);setServices(Array.isArray(s)?s:[]);setDashboard(d)}catch(e){setError(e.message)}finally{setLoading(false)}}
   useEffect(()=>{load()},[])
   const pending=projects.filter(p=>p.projectStatus==='PENDING').length, active=projects.filter(p=>p.projectStatus==='IN_PROGRESS').length, completed=projects.filter(p=>p.projectStatus==='COMPLETED').length
   return <div className="page-stack">

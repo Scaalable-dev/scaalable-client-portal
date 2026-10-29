@@ -2,15 +2,31 @@ package com.clientportal;
 
 import com.clientportal.entity.ServiceEntity;
 import com.clientportal.repository.ServiceRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
 @SpringBootApplication
 public class ClientPortalApplication {
     public static void main(String[] args) { SpringApplication.run(ClientPortalApplication.class, args); }
+
+    @Bean
+    CommandLineRunner initUploadDirectories(@Value("${app.uploads.directory:./uploads}") String uploadDir) {
+        return args -> {
+            try {
+                Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
+                Files.createDirectories(root);
+                Files.createDirectories(root.resolve("tickets"));
+            } catch (Exception ignored) {}
+        };
+    }
 
     @Bean
     CommandLineRunner seedServices(ServiceRepository repository) {

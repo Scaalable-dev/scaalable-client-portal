@@ -16,13 +16,17 @@ client.interceptors.response.use(
     const status = error.response?.status
     const serverMessage = error.response?.data?.message || error.response?.data?.error || error.response?.data?.detail
     let message = serverMessage
-    if (!message && status === 403) {
-      message = 'Access denied (403). You may not have permission for this action, or your session has expired. Try logging out and back in.'
-    } else if (!message && status === 401) {
-      message = 'Your session has expired or credentials are invalid. Please sign in again.'
-      // Auto-clear stale tokens on 401
+    if (status === 401) {
       localStorage.removeItem('cp_token')
       localStorage.removeItem('cp_user')
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth:unauthorized'))
+      }
+      if (!message) {
+        message = 'Your session has expired or credentials are invalid. Please sign in again.'
+      }
+    } else if (!message && status === 403) {
+      message = 'Access denied (403). You may not have permission for this action, or your session has expired. Try logging out and back in.'
     } else if (!message && status === 404) {
       message = 'The requested resource was not found (404).'
     } else if (!message && error.code === 'ERR_NETWORK') {
@@ -60,12 +64,23 @@ export const api = {
       anchor.remove()
       URL.revokeObjectURL(url)
     } catch (err) {
+      if (err.response?.status === 401) {
+        localStorage.removeItem('cp_token')
+        localStorage.removeItem('cp_user')
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth:unauthorized'))
+        }
+      }
       if (err.response && err.response.data instanceof Blob) {
         try {
           const text = await err.response.data.text()
           const json = JSON.parse(text)
           throw new Error(json.message || json.error || 'Failed to download file.')
-        } catch {}
+        } catch (parseErr) {
+          if (parseErr.message && !parseErr.message.includes('JSON')) {
+            throw parseErr
+          }
+        }
       }
       throw err
     }

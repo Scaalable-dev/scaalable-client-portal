@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { api } from '../services/api'
 
 const AuthContext = createContext(null)
@@ -41,6 +41,14 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('cp_user')
     setUser(null)
   }
+
+  useEffect(() => {
+    function handleUnauthorized() {
+      logout()
+    }
+    window.addEventListener('auth:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized)
+  }, [])
 
   const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

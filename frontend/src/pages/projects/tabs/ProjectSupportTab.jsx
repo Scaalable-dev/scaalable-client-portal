@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
@@ -36,6 +36,7 @@ export default function ProjectSupportTab({ project }) {
   const [error, setError] = useState('')
   const [replyText, setReplyText] = useState('')
   const [replyFile, setReplyFile] = useState(null)
+  const replyFileInputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newTicket, setNewTicket] = useState({
@@ -127,10 +128,19 @@ export default function ProjectSupportTab({ project }) {
       await api.upload(`/tickets/${activeTicket.ticketId}/messages`, formData)
       setReplyText('')
       setReplyFile(null)
+      if (replyFileInputRef.current) {
+        replyFileInputRef.current.value = ''
+      }
 
-      // Refresh messages and ticket list
-      const msgs = await api.get(`/tickets/${activeTicket.ticketId}/messages`)
+      // Refresh messages and ticket list + fresh active ticket
+      const [msgs, freshTicket] = await Promise.all([
+        api.get(`/tickets/${activeTicket.ticketId}/messages`),
+        api.get(`/tickets/${activeTicket.ticketId}`).catch(() => null)
+      ])
       setMessages(Array.isArray(msgs) ? msgs : [])
+      if (freshTicket && freshTicket.ticketId) {
+        setActiveTicket(freshTicket)
+      }
       loadTickets()
     } catch (e) {
       toast('Failed to send comment: ' + e.message)
@@ -386,6 +396,7 @@ export default function ProjectSupportTab({ project }) {
                 >
                   <Paperclip size={13} /> {replyFile ? replyFile.name : 'Attach File / Screenshot'}
                   <input
+                    ref={replyFileInputRef}
                     type="file"
                     style={{ display: 'none' }}
                     onChange={(e) => setReplyFile(e.target.files?.[0] || null)}
@@ -395,7 +406,10 @@ export default function ProjectSupportTab({ project }) {
                   <button
                     type="button"
                     className="icon-button"
-                    onClick={() => setReplyFile(null)}
+                    onClick={() => {
+                      setReplyFile(null)
+                      if (replyFileInputRef.current) replyFileInputRef.current.value = ''
+                    }}
                     style={{ color: '#ef4444' }}
                   >
                     <X size={14} />

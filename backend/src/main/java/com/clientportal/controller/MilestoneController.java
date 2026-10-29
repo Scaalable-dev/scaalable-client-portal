@@ -138,6 +138,8 @@ public class MilestoneController {
                 project.setProjectStatus(ProjectStatus.COMPLETED);
             } else if (pct > 0 && project.getProjectStatus() == ProjectStatus.PENDING) {
                 project.setProjectStatus(ProjectStatus.IN_PROGRESS);
+            } else if (pct < 100 && project.getProjectStatus() == ProjectStatus.COMPLETED) {
+                project.setProjectStatus(ProjectStatus.IN_PROGRESS);
             }
             projects.save(project);
         }

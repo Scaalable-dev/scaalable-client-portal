@@ -178,7 +178,16 @@ function openSandboxRazorpayModal({ order, onSuccess, onFailure, onDismiss }) {
     })
   })
 
+  function handleKeyDown(e) {
+    if (e.key === 'Escape') {
+      cleanup()
+      if (onDismiss) onDismiss()
+    }
+  }
+  window.addEventListener('keydown', handleKeyDown)
+
   function cleanup() {
+    window.removeEventListener('keydown', handleKeyDown)
     modal.classList.add('closing')
     setTimeout(() => modal.remove(), 180)
   }

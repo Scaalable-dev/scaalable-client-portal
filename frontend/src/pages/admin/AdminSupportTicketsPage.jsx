@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
@@ -67,6 +67,7 @@ export default function AdminSupportTicketsPage() {
   const [busy, setBusy] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [replyFile, setReplyFile] = useState(null)
+  const fileInputRef = useRef(null)
 
   // Change Requests & Feedback State
   const [changeRequests, setChangeRequests] = useState([])
@@ -202,9 +203,20 @@ export default function AdminSupportTicketsPage() {
       await api.upload(`/tickets/${activeTicket.ticketId}/messages`, formData)
       setReplyText('')
       setReplyFile(null)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
 
-      const msgs = await api.get(`/tickets/${activeTicket.ticketId}/messages`)
+      const [msgs, freshTicket] = await Promise.all([
+        api.get(`/tickets/${activeTicket.ticketId}/messages`),
+        api.get(`/tickets/${activeTicket.ticketId}`).catch(() => null)
+      ])
       setMessages(Array.isArray(msgs) ? msgs : [])
+      if (freshTicket && freshTicket.ticketId) {
+        setActiveTicket(freshTicket)
+        setTicketStatus(freshTicket.status)
+        setTicketPriority(freshTicket.priority)
+      }
       loadData()
       toast('Reply sent. Client notified via email.')
     } catch (e) {
@@ -589,6 +601,7 @@ export default function AdminSupportTicketsPage() {
                   <Paperclip size={14} />
                   <span>{replyFile ? replyFile.name : 'Attach File'}</span>
                   <input
+                    ref={fileInputRef}
                     type="file"
                     style={{ display: 'none' }}
                     onChange={(e) => setReplyFile(e.target.files?.[0] || null)}
@@ -598,7 +611,10 @@ export default function AdminSupportTicketsPage() {
                   <button
                     type="button"
                     className="icon-button"
-                    onClick={() => setReplyFile(null)}
+                    onClick={() => {
+                      setReplyFile(null)
+                      if (fileInputRef.current) fileInputRef.current.value = ''
+                    }}
                     style={{ color: '#ef4444' }}
                   >
                     <X size={14} />

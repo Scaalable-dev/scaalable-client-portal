@@ -25,7 +25,7 @@ import { useAuth } from '../../../context/AuthContext'
 import { useToast } from '../../../context/ToastContext'
 import { formatDate, initials, money } from '../../../utils/formatters'
 import ProjectProgressBar from '../../../components/ui/ProjectProgressBar'
-import { launchRazorpayCheckout } from '../../../utils/razorpay'
+import { launchCashfreeCheckout } from '../../../utils/cashfree'
 
 export default function ProjectOverviewTab({ project }) {
   const { user } = useAuth()
@@ -56,17 +56,21 @@ export default function ProjectOverviewTab({ project }) {
     if (!remaining || remaining <= 0) return
     setPaying(true)
     try {
-      const order = await api.post(`/projects/${project.projectId}/payments/razorpay/order`, {
+      const returnUrl = window.location.protocol === 'https:'
+        ? `${window.location.origin}/projects/${project.projectId}/payments?order_id={order_id}`
+        : undefined
+      const order = await api.post(`/projects/${project.projectId}/payments/cashfree/order`, {
         amount: Number(remaining),
-        notes: `Full balance payment for ${project.projectName}`
+        notes: `Full balance payment for ${project.projectName}`,
+        ...(returnUrl ? { returnUrl } : {})
       })
 
-      await launchRazorpayCheckout({
+      await launchCashfreeCheckout({
         order,
         onSuccess: async (verifyData) => {
           try {
-            const verified = await api.post(`/projects/${project.projectId}/payments/razorpay/verify`, verifyData)
-            toast(`Payment of ${money(verified.amount)} completed successfully via Razorpay!`)
+            const verified = await api.post(`/projects/${project.projectId}/payments/cashfree/verify`, verifyData)
+            toast(`Payment of ${money(verified.amount)} completed successfully via Cashfree!`)
             await loadPayments()
           } catch (err) {
             toast('Payment verification failed: ' + err.message)
@@ -74,16 +78,24 @@ export default function ProjectOverviewTab({ project }) {
             setPaying(false)
           }
         },
-        onFailure: (err) => {
+        onFailure: async (err) => {
+          await api.post(`/projects/${project.projectId}/payments/cashfree/abort`, {
+            orderId: order.orderId,
+            reason: err || 'Payment cancelled'
+          }).catch(() => null)
           toast(err || 'Payment cancelled.')
           setPaying(false)
         },
-        onDismiss: () => {
+        onDismiss: async () => {
+          await api.post(`/projects/${project.projectId}/payments/cashfree/abort`, {
+            orderId: order.orderId,
+            reason: 'Checkout closed by user'
+          }).catch(() => null)
           setPaying(false)
         }
       })
     } catch (e) {
-      toast('Could not initiate Razorpay checkout: ' + e.message)
+      toast('Could not initiate Cashfree checkout: ' + e.message)
       setPaying(false)
     }
   }
@@ -353,7 +365,7 @@ export default function ProjectOverviewTab({ project }) {
                 <b>{money(project.totalAmount)}</b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
-                <span>Paid so far (Razorpay)</span>
+                <span>Paid so far (Cashfree)</span>
                 <b style={{ color: '#16a34a' }}>{money(paid)}</b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
@@ -381,12 +393,12 @@ export default function ProjectOverviewTab({ project }) {
                     style={{ width: '100%', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                   >
                     <Zap size={14} fill="#fff" />
-                    {paying ? 'Opening Razorpay…' : `Pay Balance (${money(remaining)}) with Razorpay`}
+                    {paying ? 'Opening Cashfree…' : `Pay Balance (${money(remaining)}) with Cashfree`}
                   </button>
                 )
               ) : (
                 <div style={{ marginTop: '10px', fontSize: '11.5px', color: '#16a34a', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <CheckCircle2 size={13} /> All invoices settled via Razorpay
+                  <CheckCircle2 size={13} /> All invoices settled via Cashfree
                 </div>
               )}
             </div>
@@ -396,7 +408,7 @@ export default function ProjectOverviewTab({ project }) {
                 <CreditCard size={18} />
               </span>
               <span>
-                <b>Razorpay Payments Ledger</b>
+                <b>Cashfree Payments Ledger</b>
                 <small>View transactions & download receipts</small>
               </span>
               <ArrowRight size={16} />

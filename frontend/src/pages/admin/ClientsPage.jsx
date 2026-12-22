@@ -78,14 +78,16 @@ export default function ClientsPage() {
     const dialog = dialogRef.current
     if (!dialog) return
 
-    if (selectedClient) {
-      if (!dialog.open) {
-        dialog.showModal()
-      }
-    } else {
-      if (dialog.open) {
+    try {
+      if (selectedClient) {
+        if (!dialog.open && typeof dialog.showModal === 'function') {
+          dialog.showModal()
+        }
+      } else if (dialog.open && typeof dialog.close === 'function') {
         dialog.close()
       }
+    } catch {
+      // Prevent modal state errors from crashing the page
     }
   }, [selectedClient])
 

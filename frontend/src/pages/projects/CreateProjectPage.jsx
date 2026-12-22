@@ -6,7 +6,8 @@ import { useToast } from '../../context/ToastContext'
 import PageHeader from '../../components/ui/PageHeader'
 import FormField from '../../components/forms/FormField'
 import { money } from '../../utils/formatters'
-import { launchRazorpayCheckout } from '../../utils/razorpay'
+import { launchCashfreeCheckout } from '../../utils/cashfree'
+import { isValidCurrencyAmount, validateUploadFile } from '../../utils/validators'
 
 export default function CreateProjectPage() {
   const [params] = useSearchParams()
@@ -55,22 +56,36 @@ export default function CreateProjectPage() {
   async function submit(e) {
     e.preventDefault()
 
-    const costAmt = Number(form.totalAmount)
-    if (!costAmt || costAmt <= 0) {
-      setError('Please enter a valid agreed project cost greater than ₹0.')
+    if (!form.serviceId || Number(form.serviceId) <= 0) {
+      setError('Please select a service first.')
       return
     }
+    const projectName = form.projectName.trim()
+    const description = form.description.trim()
+    if (projectName.length < 2 || projectName.length > 100) {
+      setError('Project name must be between 2 and 100 characters.')
+      return
+    }
+    if (description.length > 5000) {
+      setError('Project description cannot exceed 5000 characters.')
+      return
+    }
+    if (!isValidCurrencyAmount(form.totalAmount, { min: 1, max: 100000000 })) {
+      setError('Please enter a valid agreed project cost between ₹1 and ₹10,00,00,000 (up to 2 decimals).')
+      return
+    }
+    const costAmt = Number(form.totalAmount)
 
     if (payAdvance) {
-      const advAmt = Number(advanceAmount)
-      if (!advAmt || advAmt <= 0) {
-        setError('Please enter a valid advance payment amount, or uncheck the advance payment option.')
+      if (!isValidCurrencyAmount(advanceAmount, { min: 1, max: costAmt })) {
+        setError(`Advance payment must be between ₹1 and ${money(costAmt)} (up to 2 decimals).`)
         return
       }
-      if (advAmt > costAmt) {
-        setError(`Advance payment cannot exceed the total project cost of ${money(costAmt)}.`)
-        return
-      }
+    }
+    const fileErr = validateUploadFile(file)
+    if (fileErr) {
+      setError(fileErr)
+      return
     }
 
     setBusy(true)
@@ -79,9 +94,10 @@ export default function CreateProjectPage() {
     try {
       // 1. Create Project
       const p = await api.post('/projects', {
-        ...form,
         serviceId: Number(form.serviceId),
-        totalAmount: Number(form.totalAmount)
+        projectName,
+        description,
+        totalAmount: costAmt
       })
       const id = p.projectId || p.id
 
@@ -96,39 +112,51 @@ export default function CreateProjectPage() {
         }
       }
 
-      // 3. If Advance Payment selected, trigger Razorpay checkout
+      // 3. If Advance Payment selected, trigger Cashfree checkout
       const advAmt = Number(advanceAmount)
       if (payAdvance && advAmt > 0 && id) {
-        toast('Project created! Opening Razorpay to process advance payment…')
+        toast('Project created! Opening Cashfree to process advance payment…')
         try {
-          const order = await api.post(`/projects/${id}/payments/razorpay/order`, {
+          const returnUrl = window.location.protocol === 'https:'
+            ? `${window.location.origin}/projects/${id}/payments?order_id={order_id}`
+            : undefined
+          const order = await api.post(`/projects/${id}/payments/cashfree/order`, {
             amount: advAmt,
-            notes: `Initial advance deposit for ${form.projectName}`
+            notes: `Initial advance deposit for ${form.projectName}`,
+            ...(returnUrl ? { returnUrl } : {})
           })
 
-          await launchRazorpayCheckout({
+          await launchCashfreeCheckout({
             order,
             onSuccess: async (verifyData) => {
               try {
-                await api.post(`/projects/${id}/payments/razorpay/verify`, verifyData)
-                toast(`Advance of ${money(advAmt)} paid successfully via Razorpay!`)
+                await api.post(`/projects/${id}/payments/cashfree/verify`, verifyData)
+                toast(`Advance of ${money(advAmt)} paid successfully via Cashfree!`)
                 navigate(`/projects/${id}/payments`)
               } catch (verErr) {
                 toast('Project created, but advance verification failed: ' + verErr.message)
                 navigate(`/projects/${id}`)
               }
             },
-            onFailure: (errMsg) => {
+            onFailure: async (errMsg) => {
+              await api.post(`/projects/${id}/payments/cashfree/abort`, {
+                orderId: order.orderId,
+                reason: errMsg || 'Advance payment cancelled'
+              }).catch(() => null)
               toast('Project created. Advance payment was cancelled or failed.')
               navigate(`/projects/${id}/payments`)
             },
-            onDismiss: () => {
+            onDismiss: async () => {
+              await api.post(`/projects/${id}/payments/cashfree/abort`, {
+                orderId: order.orderId,
+                reason: 'Advance checkout closed by user'
+              }).catch(() => null)
               navigate(`/projects/${id}`)
             }
           })
           return
         } catch (payErr) {
-          toast('Project created, but could not open Razorpay: ' + payErr.message)
+          toast('Project created, but could not open Cashfree: ' + payErr.message)
           navigate(`/projects/${id}`)
           return
         }
@@ -209,7 +237,7 @@ export default function CreateProjectPage() {
           />
         </FormField>
 
-        {/* Razorpay Advance Booking Option */}
+        {/* Cashfree Advance Booking Option */}
         {costNumber > 0 && (
           <div className="service-advance-box">
             <div className="advance-header">
@@ -220,7 +248,7 @@ export default function CreateProjectPage() {
                   onChange={(e) => handleAdvanceToggle(e.target.checked)}
                 />
                 <span className="advance-title">
-                  <Zap size={14} fill="#0082f9" color="#0082f9" /> Pay initial advance / booking deposit now via Razorpay
+                  <Zap size={14} fill="#0082f9" color="#0082f9" /> Pay initial advance / booking deposit now via Cashfree
                 </span>
               </label>
               <span className="advance-pill">Recommended</span>

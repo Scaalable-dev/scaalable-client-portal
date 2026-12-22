@@ -2,12 +2,15 @@ package com.clientportal.dto.payment;
 
 import java.math.BigDecimal;
 
-public record RazorpayOrderResponse(
+public record CashfreeOrderResponse(
     String orderId,
+    String paymentSessionId,
+    String cfOrderId,
     BigDecimal amount,
     Long amountInPaise,
     String currency,
-    String keyId,
+    String appId,
+    String environment,
     Long paymentId,
     Long projectId,
     String projectName,

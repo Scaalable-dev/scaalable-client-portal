@@ -54,14 +54,20 @@ export default function AdminServicesPage() {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    const trimmedName = form.name.trim()
+    if (trimmedName.length < 2) {
+      setError('Service name must be at least 2 characters.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
+      const payload = { ...form, name: trimmedName, description: form.description.trim() }
       if (editingId) {
-        await api.put(`/admin/services/${editingId}`, form)
+        await api.put(`/admin/services/${editingId}`, payload)
         toast('Service updated successfully.')
       } else {
-        await api.post('/admin/services', form)
+        await api.post('/admin/services', payload)
         toast('Service created successfully.')
       }
       cancelForm()

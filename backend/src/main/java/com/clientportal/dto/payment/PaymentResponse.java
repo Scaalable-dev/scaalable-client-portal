@@ -25,6 +25,12 @@ public record PaymentResponse(
             pId = payment.getProject().getProjectId();
             pName = payment.getProject().getProjectName();
         }
+        String receiptUrl = (payment.getPaymentStatus() == PaymentStatus.SUCCESS
+                && pId != null
+                && payment.getPaymentId() != null)
+            ? "/api/projects/" + pId + "/payments/" + payment.getPaymentId() + "/receipt"
+            : null;
+
         return new PaymentResponse(
             payment.getPaymentId(),
             pId,
@@ -34,7 +40,7 @@ public record PaymentResponse(
             payment.getPaymentStatus(),
             payment.getTransactionId(),
             payment.getOrderId(),
-            payment.getReceiptUrl(),
+            receiptUrl,
             payment.getNotes(),
             payment.getPaymentDate()
         );

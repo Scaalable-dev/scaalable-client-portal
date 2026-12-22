@@ -54,12 +54,29 @@ export default function ProjectFeedbackTab({ project }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!form.title.trim() || !form.description.trim()) return
+    const title = form.title.trim()
+    const description = form.description.trim()
+    if (title.length < 3 || title.length > 150) {
+      const msg = 'Change request title must be between 3 and 150 characters.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    if (description.length < 5 || description.length > 5000) {
+      const msg = 'Change request description must be between 5 and 5000 characters.'
+      setError(msg)
+      toast(msg)
+      return
+    }
 
     setBusy(true)
     setError('')
     try {
-      await api.post(`/projects/${project.projectId}/change-requests`, form)
+      await api.post(`/projects/${project.projectId}/change-requests`, {
+        ...form,
+        title,
+        description
+      })
       toast('Change request submitted successfully. The Project Manager has been notified.')
       setForm({ title: '', description: '', priority: 'MEDIUM' })
       setShowForm(false)
@@ -196,6 +213,7 @@ export default function ProjectFeedbackTab({ project }) {
       )}
 
       {/* ── List of Requests ── */}
+      {!showForm && error && <ErrorState message={error} onRetry={loadRequests} />}
       {loading ? (
         <LoadingState label="Loading change requests & feedback…" />
       ) : requests.length ? (

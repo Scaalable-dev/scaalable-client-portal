@@ -24,5 +24,9 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
 
     Optional<SupportTicket> findByTicketNumber(String ticketNumber);
 
+    boolean existsByTicketNumber(String ticketNumber);
+
+    Optional<SupportTicket> findFirstByAttachmentUrl(String attachmentUrl);
+
     long countByStatus(String status);
 }

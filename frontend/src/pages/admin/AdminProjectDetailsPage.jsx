@@ -32,6 +32,7 @@ import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
 import ProjectProgressBar from '../../components/ui/ProjectProgressBar'
 import { formatDate, money } from '../../utils/formatters'
+import { isValidCurrencyAmount, isValidEmail, isValidOptionalPhone } from '../../utils/validators'
 
 export default function AdminProjectDetailsPage() {
   const { projectId } = useParams()
@@ -123,6 +124,38 @@ export default function AdminProjectDetailsPage() {
   }
 
   async function saveProjectManagementDetails() {
+    if (startDate && targetLaunchDate && targetLaunchDate < startDate) {
+      const msg = 'Target launch date cannot be earlier than the project start date.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    if (startDate && estimatedDeadline && estimatedDeadline < startDate) {
+      const msg = 'Estimated deadline cannot be earlier than the project start date.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    const trimmedPmEmail = pmEmail.trim()
+    const trimmedPmPhone = pmPhone.trim()
+    if (pmName.trim().length > 100 || pmRole.trim().length > 100) {
+      const msg = 'Project Manager name and role must be 100 characters or fewer.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    if (trimmedPmEmail && (trimmedPmEmail.length > 100 || !isValidEmail(trimmedPmEmail))) {
+      const msg = 'Enter a valid Project Manager email address.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    if (trimmedPmPhone && (trimmedPmPhone.length > 20 || !isValidOptionalPhone(trimmedPmPhone))) {
+      const msg = 'Enter a valid Project Manager phone number.'
+      setError(msg)
+      toast(msg)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -150,6 +183,12 @@ export default function AdminProjectDetailsPage() {
   }
 
   async function saveAmount() {
+    if (!isValidCurrencyAmount(amount, { min: 0, max: 100000000 })) {
+      const msg = 'Please enter a valid budget between ₹0 and ₹10,00,00,000 (up to 2 decimals).'
+      setError(msg)
+      toast(msg)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -185,10 +224,14 @@ export default function AdminProjectDetailsPage() {
 
   async function handleAddMilestone(e) {
     e.preventDefault()
-    if (!newMilestone.title.trim()) return
+    const trimmedTitle = newMilestone.title.trim()
+    if (trimmedTitle.length < 2 || trimmedTitle.length > 150) {
+      toast('Milestone title must be between 2 and 150 characters.')
+      return
+    }
     try {
       await api.post(`/admin/projects/${projectId}/milestones`, {
-        title: newMilestone.title.trim(),
+        title: trimmedTitle,
         description: newMilestone.description.trim(),
         status: newMilestone.status,
         targetDate: newMilestone.targetDate || null
@@ -629,7 +672,7 @@ export default function AdminProjectDetailsPage() {
             <span>Project Scope Summary & Deliverable Specifications</span>
             <textarea
               rows={3}
-              placeholder="e.g. • Full stack web platform with React & Spring Boot&#10;• Responsive desktop & mobile layouts&#10;• Razorpay webhook & automated invoicing integration"
+              placeholder="e.g. • Full stack web platform with React & Spring Boot&#10;• Responsive desktop & mobile layouts&#10;• Cashfree webhook & automated invoicing integration"
               value={scopeSummary}
               onChange={(e) => setScopeSummary(e.target.value)}
             />

@@ -11,6 +11,7 @@ import com.clientportal.repository.SupportTicketRepository;
 import com.clientportal.repository.TicketMessageRepository;
 import com.clientportal.service.AccessService;
 import com.clientportal.service.EmailNotificationService;
+import com.clientportal.service.UploadValidator;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -144,11 +145,19 @@ public class TicketController {
             MultipartFile file,
             Authentication authentication) throws IOException {
 
-        if (subject == null || subject.trim().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Subject is required and cannot be blank.");
+        if (subject == null || subject.trim().length() < 3 || subject.trim().length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Subject must be between 3 and 200 characters.");
         }
-        if (description == null || description.trim().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description is required and cannot be blank.");
+        if (description == null || description.trim().length() < 5 || description.trim().length() > 5000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description must be between 5 and 5000 characters.");
+        }
+        String normalizedPriority = (priority == null || priority.isBlank()) ? "MEDIUM" : priority.trim().toUpperCase();
+        if (!List.of("LOW", "MEDIUM", "HIGH", "URGENT").contains(normalizedPriority)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Priority must be LOW, MEDIUM, HIGH, or URGENT.");
+        }
+        String normalizedCategory = (category == null || category.isBlank()) ? "TECHNICAL" : category.trim().toUpperCase();
+        if (!List.of("TECHNICAL", "BILLING", "SCOPE", "GENERAL").contains(normalizedCategory)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category must be TECHNICAL, BILLING, SCOPE, or GENERAL.");
         }
 
         Project project = null;
@@ -164,9 +173,9 @@ public class TicketController {
             client = clients.findById(clientId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         }
 
-        String ticketNumber = "TCK-" + (1000 + tickets.count() + 1);
+        String ticketNumber = generateUniqueTicketNumber();
 
-        SupportTicket t = new SupportTicket(ticketNumber, project, client, subject.trim(), description.trim(), priority, category);
+        SupportTicket t = new SupportTicket(ticketNumber, project, client, subject.trim(), description.trim(), normalizedPriority, normalizedCategory);
 
         if (project != null && project.getProjectManagerName() != null && !project.getProjectManagerName().isBlank()) {
             t.setAssignedContactName(project.getProjectManagerName());
@@ -246,6 +255,13 @@ public class TicketController {
             MultipartFile file,
             Authentication authentication) throws IOException {
 
+        if (messageText == null || messageText.trim().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reply message cannot be blank.");
+        }
+        if (messageText.trim().length() > 5000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reply message cannot exceed 5000 characters.");
+        }
+
         SupportTicket ticket = getTicketForUser(ticketId, authentication);
 
         boolean isAdmin = access.isAdmin(authentication);
@@ -283,7 +299,7 @@ public class TicketController {
     @Transactional
     public SupportTicketResponse updateTicketStatus(
             @PathVariable Long ticketId,
-            @RequestBody UpdateTicketStatusRequest req) {
+            @Valid @RequestBody UpdateTicketStatusRequest req) {
 
         SupportTicket ticket = tickets.findWithProjectAndClientById(ticketId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
@@ -316,12 +332,29 @@ public class TicketController {
     }
 
     @GetMapping("/tickets/attachments/{filename}")
+    @Transactional(readOnly = true)
     public ResponseEntity<Resource> downloadAttachment(
-            @PathVariable String filename) throws IOException {
+            @PathVariable String filename,
+            Authentication authentication) throws IOException {
 
         // Prevent path traversal
         if (filename == null || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid attachment filename");
+        }
+
+        // Enforce ticket ownership for non-admin users
+        if (!access.isAdmin(authentication)) {
+            Long clientId = access.clientId(authentication);
+            SupportTicket ownerTicket = tickets.findFirstByAttachmentUrl(filename)
+                    .orElseGet(() -> messages.findFirstByAttachmentUrl(filename)
+                            .map(TicketMessage::getTicket)
+                            .orElse(null));
+            if (ownerTicket == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found");
+            }
+            if (!ownerTicket.getClient().getClientId().equals(clientId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied to this attachment");
+            }
         }
 
         Path path = uploadDir.resolve("tickets").resolve(filename).normalize();
@@ -340,6 +373,7 @@ public class TicketController {
         String safeFileName = filename.replaceAll("[^a-zA-Z0-9._-]", "_");
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeFileName + "\"")
                 .body(resource);
     }
@@ -357,15 +391,21 @@ public class TicketController {
         return ticket;
     }
 
+    private String generateUniqueTicketNumber() {
+        long seq = 1000 + tickets.count() + 1;
+        String candidate = "TCK-" + seq;
+        while (tickets.existsByTicketNumber(candidate)) {
+            String suffix = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+            candidate = "TCK-" + seq + "-" + suffix;
+        }
+        return candidate;
+    }
+
     private String saveAttachment(MultipartFile file) throws IOException {
+        UploadValidator.ValidatedFile validated = UploadValidator.validate(file);
         Path dir = uploadDir.resolve("tickets");
         Files.createDirectories(dir);
-        String ext = "";
-        String orig = file.getOriginalFilename();
-        if (orig != null && orig.contains(".")) {
-            ext = orig.substring(orig.lastIndexOf("."));
-        }
-        String filename = UUID.randomUUID() + ext;
+        String filename = UUID.randomUUID() + validated.extensionWithDot();
         Path target = dir.resolve(filename);
         Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
         return filename;

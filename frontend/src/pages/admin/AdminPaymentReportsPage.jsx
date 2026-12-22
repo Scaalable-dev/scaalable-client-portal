@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CreditCard, Download, ExternalLink, RefreshCw, Zap } from 'lucide-react'
 import { api } from '../../services/api'
 import { useToast } from '../../context/ToastContext'
@@ -8,56 +8,79 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
 import EmptyState from '../../components/ui/EmptyState'
+import PaginationBar from '../../components/ui/PaginationBar'
 import { formatDate, money } from '../../utils/formatters'
 
 export default function AdminPaymentReportsPage() {
   const [payments, setPayments] = useState([])
+  const [summary, setSummary] = useState({ total: 0, successful: 0, pending: 0, failed: 0 })
+  const [page, setPage] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [totalElements, setTotalElements] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [tableBusy, setTableBusy] = useState(false)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('ALL')
   const toast = useToast()
 
-  async function load() {
-    setLoading(true)
-    setError('')
+  async function load({ targetPage = page, targetFilter = filter, tableOnly = false } = {}) {
+    if (tableOnly) {
+      setTableBusy(true)
+    } else {
+      setLoading(true)
+      setError('')
+    }
     try {
-      const result = await api.get('/admin/payments')
-      setPayments(Array.isArray(result) ? result : [])
+      const result = await api.get(`/admin/payments/paged?page=${targetPage}&size=10&status=${encodeURIComponent(targetFilter)}`)
+      setPayments(Array.isArray(result?.payments) ? result.payments : [])
+      setPage(result?.page ?? targetPage)
+      setTotalPages(result?.totalPages ?? 1)
+      setTotalElements(result?.totalElements ?? 0)
+      setSummary({
+        total: result?.totalTransactions ?? 0,
+        successful: Number(result?.successfulAmount ?? 0),
+        pending: Number(result?.pendingAmount ?? 0),
+        failed: Number(result?.failedAmount ?? 0)
+      })
     } catch (e) {
-      setError(e.message)
+      if (tableOnly) {
+        toast(e.message || 'Failed to load requested page.')
+      } else {
+        setError(e.message)
+      }
     } finally {
-      setLoading(false)
+      if (tableOnly) {
+        setTableBusy(false)
+      } else {
+        setLoading(false)
+      }
     }
   }
 
   useEffect(() => {
-    load()
+    load({ targetPage: 0, targetFilter: 'ALL' })
   }, [])
 
-  const summary = useMemo(() => {
-    const sum = (status) =>
-      payments
-        .filter((p) => p.paymentStatus === status)
-        .reduce((total, p) => total + Number(p.amount || 0), 0)
-    return {
-      total: payments.length,
-      successful: sum('SUCCESS'),
-      pending: sum('PENDING'),
-      failed: sum('FAILED')
+  const filtered = payments
+
+  async function exportCsv() {
+    let exportRows = filtered
+    try {
+      const all = await api.get('/admin/payments')
+      if (Array.isArray(all)) {
+        exportRows = filter === 'ALL' ? all : all.filter((p) => p.paymentStatus === filter)
+      }
+    } catch {
+      // Fall back to current loaded page rows if full export fetch fails
     }
-  }, [payments])
-
-  const filtered = filter === 'ALL' ? payments : payments.filter((p) => p.paymentStatus === filter)
-
-  function exportCsv() {
     const rows = [
-      ['Payment ID', 'Project', 'Date', 'Amount', 'Gateway Method', 'Status', 'Razorpay Payment ID', 'Razorpay Order ID'],
-      ...filtered.map((p) => [
+      ['Payment ID', 'Project', 'Date', 'Amount', 'Gateway Method', 'Status', 'Cashfree Payment ID', 'Cashfree Order ID'],
+      ...exportRows.map((p) => [
         p.paymentId,
         p.projectName || (p.projectId ? `PRJ-${p.projectId}` : ''),
         p.paymentDate || '',
         p.amount || 0,
-        p.paymentMethod || 'RAZORPAY',
+        p.paymentMethod || 'CASHFREE',
         p.paymentStatus || '',
         p.transactionId || '',
         p.orderId || ''
@@ -69,7 +92,7 @@ export default function AdminPaymentReportsPage() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `razorpay-payments-report-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `cashfree-payments-report-${new Date().toISOString().slice(0, 10)}.csv`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -80,11 +103,11 @@ export default function AdminPaymentReportsPage() {
     <div className="page-stack">
       <PageHeader
         eyebrow="PAYMENT ANALYTICS"
-        title="Razorpay Payment Reports"
-        subtitle="Review verified Razorpay transactions, gateway settlements, and client receipts across projects."
+        title="Cashfree Payment Reports"
+        subtitle="Review verified Cashfree transactions, gateway settlements, and client receipts across projects."
         actions={
           <>
-            <button className="button button-outline" onClick={load} disabled={loading}>
+            <button className="button button-outline" onClick={() => load({ targetPage: page, targetFilter: filter })} disabled={loading || tableBusy}>
               <RefreshCw size={15} /> Refresh
             </button>
             <button className="button button-primary" onClick={exportCsv}>
@@ -95,7 +118,7 @@ export default function AdminPaymentReportsPage() {
       />
 
       <div className="stats-grid">
-        <StatCard icon={CreditCard} label="Total Transactions" value={summary.total} note="All Razorpay gateway charges" tone="blue" />
+        <StatCard icon={CreditCard} label="Total Transactions" value={summary.total} note="All Cashfree gateway charges" tone="blue" />
         <StatCard icon={CreditCard} label="Verified Successful" value={money(summary.successful)} note="Captured & verified in bank" tone="green" />
         <StatCard icon={CreditCard} label="Pending Checkout" value={money(summary.pending)} note="Orders awaiting user completion" tone="amber" />
         <StatCard icon={CreditCard} label="Failed / Cancelled" value={money(summary.failed)} note="Unsuccessful gateway attempts" tone="purple" />
@@ -104,13 +127,18 @@ export default function AdminPaymentReportsPage() {
       <section className="surface-card table-card">
         <div className="card-heading">
           <div>
-            <h2>Recent Razorpay Transactions</h2>
+            <h2>Recent Cashfree Transactions</h2>
             <p>Comprehensive transaction log with payment and order IDs.</p>
           </div>
           <select
             className="toolbar-select"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => {
+              const nextStatus = e.target.value
+              setFilter(nextStatus)
+              setPage(0)
+              load({ targetPage: 0, targetFilter: nextStatus, tableOnly: true })
+            }}
             aria-label="Filter payments"
           >
             <option value="ALL">All statuses</option>
@@ -125,7 +153,8 @@ export default function AdminPaymentReportsPage() {
         {loading ? (
           <LoadingState label="Loading payment reports…" />
         ) : filtered.length ? (
-          <div className="table-wrap">
+          <>
+          <div className="table-wrap" style={{ opacity: tableBusy ? 0.55 : 1, transition: 'opacity 0.15s ease' }}>
             <table className="data-table">
               <thead>
                 <tr>
@@ -134,7 +163,7 @@ export default function AdminPaymentReportsPage() {
                   <th>AMOUNT</th>
                   <th>GATEWAY METHOD</th>
                   <th>STATUS</th>
-                  <th>RAZORPAY PAYMENT ID</th>
+                  <th>CASHFREE PAYMENT ID</th>
                   <th>RECEIPT</th>
                 </tr>
               </thead>
@@ -149,8 +178,8 @@ export default function AdminPaymentReportsPage() {
                     </td>
                     <td>{money(p.amount)}</td>
                     <td>
-                      <span className="razorpay-method-pill">
-                        <Zap size={11} /> {p.paymentMethod || 'RAZORPAY'}
+                      <span className="cashfree-method-pill">
+                        <Zap size={11} /> {p.paymentMethod || 'CASHFREE'}
                       </span>
                     </td>
                     <td>
@@ -167,7 +196,7 @@ export default function AdminPaymentReportsPage() {
                           type="button"
                           onClick={async () => {
                             try {
-                              await api.download(p.receiptUrl, `Receipt-${p.transactionId || p.paymentId}.html`)
+                              await api.download(p.receiptUrl, `Receipt-${p.transactionId || p.paymentId}.pdf`)
                             } catch (err) {
                               toast(err.message || 'Could not download receipt.')
                             }
@@ -197,17 +226,29 @@ export default function AdminPaymentReportsPage() {
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalElements}
+            pageSize={10}
+            loading={tableBusy}
+            onPageChange={(nextPage) => {
+              setPage(nextPage)
+              load({ targetPage: nextPage, targetFilter: filter, tableOnly: true })
+            }}
+          />
+          </>
         ) : (
           <EmptyState
             icon={CreditCard}
-            title="No Razorpay transactions found"
-            description="When clients make payments through Razorpay, verified records will appear here."
+            title="No Cashfree transactions found"
+            description="When clients make payments through Cashfree, verified records will appear here."
           />
         )}
       </section>
 
       <p className="auth-subtitle">
-        Transactions are cryptographically verified via Razorpay HMAC-SHA256 signatures and recorded directly to the project ledger.
+        Transactions are verified via Cashfree Payments PG API v3 and recorded directly to the project ledger.
       </p>
     </div>
   )

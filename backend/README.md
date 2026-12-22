@@ -98,7 +98,7 @@ Files are stored in a Docker named volume. The database stores metadata and the 
 - `GET /api/admin/payments` — Admin only
 - `PATCH /api/admin/payments/{paymentId}/status` — Admin only
 
-**Payment gateway note:** This starter does not charge cards/UPI itself. It creates pending ledger records. Before production, integrate Razorpay (or another gateway), create orders on the backend, verify signatures/webhooks, and only then mark a payment `SUCCESS`. Do not expose the Admin status endpoint to clients.
+**Payment gateway note:** Uses Cashfree Payments (PG API v3) for order creation, server-side payment verification, webhooks, and automatic sandbox simulation when placeholder keys are set. Do not expose the Admin status endpoint to clients.
 
 ### Dashboards
 - `GET /api/dashboard/client`

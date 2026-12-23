@@ -157,7 +157,22 @@ public class ProjectController {
     @Transactional
     public ProjectResponse updateStatus(
             @PathVariable Long id,
-            @RequestBody UpdateProjectStatusRequest request) {
+            @Valid @RequestBody UpdateProjectStatusRequest request) {
+
+        if (request.startDate() != null && request.targetLaunchDate() != null
+                && request.targetLaunchDate().isBefore(request.startDate())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Target launch date cannot be before project start date"
+            );
+        }
+        if (request.startDate() != null && request.estimatedDeadline() != null
+                && request.estimatedDeadline().isBefore(request.startDate())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Estimated deadline cannot be before project start date"
+            );
+        }
 
         Project project = projects
             .findWithClientAndServiceById(id)

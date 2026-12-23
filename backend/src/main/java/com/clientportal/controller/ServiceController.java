@@ -32,7 +32,12 @@ public class ServiceController {
     @PostMapping("/admin/services")
     @ResponseStatus(HttpStatus.CREATED)
     public ServiceResponse create(@Valid @RequestBody ServiceRequest request) {
-        ServiceEntity service = new ServiceEntity(request.name().trim(), request.description());
+        String name = request.name().trim();
+        if (repo.existsByNameIgnoreCase(name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A service with this name already exists");
+        }
+        String description = request.description() != null ? request.description().trim() : null;
+        ServiceEntity service = new ServiceEntity(name, description);
         if (request.active() != null) {
             service.setActive(request.active());
         }
@@ -43,8 +48,12 @@ public class ServiceController {
     public ServiceResponse update(@PathVariable Long id, @Valid @RequestBody ServiceRequest request) {
         ServiceEntity service = repo.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
-        service.setName(request.name().trim());
-        service.setDescription(request.description());
+        String name = request.name().trim();
+        if (repo.existsByNameIgnoreCaseAndServiceIdNot(name, id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Another service with this name already exists");
+        }
+        service.setName(name);
+        service.setDescription(request.description() != null ? request.description().trim() : null);
         if (request.active() != null) {
             service.setActive(request.active());
         }

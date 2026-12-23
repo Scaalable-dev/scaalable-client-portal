@@ -4,6 +4,7 @@ import com.clientportal.dto.document.DocumentResponse;
 import com.clientportal.entity.ProjectDocument;
 import com.clientportal.repository.DocumentRepository;
 import com.clientportal.service.AccessService;
+import com.clientportal.service.UploadValidator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -55,15 +56,22 @@ public class DocumentController {
             .filter(item -> item.getProject().getProjectId().equals(projectId))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
 
+        if (document.getFileUrl() == null || document.getFileUrl().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "File not found");
+        }
         Path path = uploadDir.resolve(document.getFileUrl()).normalize();
         if (!path.startsWith(uploadDir) || !Files.exists(path)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "File not found");
         }
 
         Resource resource = new UrlResource(path.toUri());
-        String safeFileName = document.getFileName().replace("\\", "").replace("\"", "");
+        String rawName = document.getFileName() != null && !document.getFileName().isBlank()
+            ? document.getFileName()
+            : "document";
+        String safeFileName = rawName.replaceAll("[\\r\\n\\\\\"]", "");
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .header("X-Content-Type-Options", "nosniff")
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeFileName + "\"")
             .body(resource);
     }
@@ -82,23 +90,15 @@ public class DocumentController {
             );
         }
         var project = access.projectForUser(projectId, authentication);
-        if (file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is empty");
-        }
-        if (file.getSize() > 20L * 1024 * 1024) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Maximum file size is 20 MB");
-        }
+        UploadValidator.ValidatedFile validated = UploadValidator.validate(file);
 
-        String original = Path.of(
-            file.getOriginalFilename() == null ? "upload.bin" : file.getOriginalFilename()
-        ).getFileName().toString();
-        String stored = UUID.randomUUID() + "_" + original.replaceAll("[^a-zA-Z0-9._-]", "_");
+        String stored = UUID.randomUUID() + "_" + validated.sanitizedName();
         Files.createDirectories(uploadDir);
         Files.copy(file.getInputStream(), uploadDir.resolve(stored), StandardCopyOption.REPLACE_EXISTING);
 
         ProjectDocument document = new ProjectDocument();
         document.setProject(project);
-        document.setFileName(original);
+        document.setFileName(validated.originalName());
         document.setFileUrl(stored);
         document.setUploadedBy(authentication.getName());
         document.setUploadDate(LocalDateTime.now());

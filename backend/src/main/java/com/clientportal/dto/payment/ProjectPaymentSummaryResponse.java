@@ -9,5 +9,9 @@ public record ProjectPaymentSummaryResponse(
     BigDecimal totalAmount,
     BigDecimal paidAmount,
     BigDecimal remainingAmount,
-    List<PaymentResponse> payments
+    List<PaymentResponse> payments,
+    int page,
+    int size,
+    long totalPayments,
+    int totalPages
 ) {}

@@ -27,9 +27,10 @@ app:
     password: ${ADMIN_PASSWORD:ChangeMe123!}
   uploads:
     directory: ${UPLOAD_DIR:./uploads}
-  razorpay:
-    key-id: ${RAZORPAY_KEY_ID:rzp_test_placeholder}
-    key-secret: ${RAZORPAY_KEY_SECRET:placeholder_secret}
-    company-name: ${RAZORPAY_COMPANY_NAME:Scaalable Portal}
-    currency: ${RAZORPAY_CURRENCY:INR}
-    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:placeholder_webhook_secret}
+  cashfree:
+    app-id: ${CASHFREE_APP_ID:cf_test_placeholder}
+    secret-key: ${CASHFREE_SECRET_KEY:placeholder_secret}
+    env: ${CASHFREE_ENV:sandbox}
+    api-version: ${CASHFREE_API_VERSION:2023-08-01}
+    company-name: ${CASHFREE_COMPANY_NAME:Scaalable Portal}
+    currency: ${CASHFREE_CURRENCY:INR}

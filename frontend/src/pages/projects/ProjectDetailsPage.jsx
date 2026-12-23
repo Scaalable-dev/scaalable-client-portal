@@ -5,6 +5,7 @@ import { api } from '../../services/api'
 import StatusBadge from '../../components/ui/StatusBadge'
 import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
+import ErrorBoundary from '../../components/ui/ErrorBoundary'
 import ProjectProgressBar from '../../components/ui/ProjectProgressBar'
 import { formatDate, money } from '../../utils/formatters'
 import ProjectOverviewTab from './tabs/ProjectOverviewTab'
@@ -57,7 +58,7 @@ export default function ProjectDetailsPage(){
     <div><span>Created On</span><b>{formatDate(project.createdAt)}</b></div>
   </div>
   <nav className="project-tabs">{tabs.map(t=><NavLink end={t.suffix==='' } key={t.label} to={`/projects/${projectId}${t.suffix}`} className={({isActive})=>`project-tab ${isActive?'active':''}`}><t.icon size={15}/>{t.label}</NavLink>)}</nav>
-  <ProjectTabRouter project={project} onRefresh={load}/>
+  <ErrorBoundary inline resetKey={projectId}><ProjectTabRouter project={project} onRefresh={load}/></ErrorBoundary>
  </div>
 }
 function ProjectTabRouter({project,onRefresh}){

@@ -1213,10 +1213,10 @@ progress.project-progress-bar::-moz-progress-bar {
 }
 
 /* ══════════════════════════════════════════════════════════════
-   RAZORPAY GATEWAY STYLES
+   CASHFREE GATEWAY STYLES
    ══════════════════════════════════════════════════════════════ */
 
-.razorpay-pay-card {
+.cashfree-pay-card {
   padding: 24px;
   border: 1.5px solid #bfdbfe;
   background: linear-gradient(180deg, #f0f7ff 0%, #ffffff 40%);
@@ -1224,16 +1224,16 @@ progress.project-progress-bar::-moz-progress-bar {
   overflow: hidden;
 }
 
-.razorpay-card-header {
+.cashfree-card-header {
   margin-bottom: 18px;
 }
-.razorpay-badge-row {
+.cashfree-badge-row {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 8px;
 }
-.razorpay-logo-tag {
+.cashfree-logo-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1245,10 +1245,10 @@ progress.project-progress-bar::-moz-progress-bar {
   padding: 3px 8px;
   border-radius: 4px;
 }
-.razorpay-logo-tag svg {
+.cashfree-logo-tag svg {
   fill: #fff;
 }
-.razorpay-security-pill {
+.cashfree-security-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1259,20 +1259,20 @@ progress.project-progress-bar::-moz-progress-bar {
   border-radius: 999px;
   font-weight: 600;
 }
-.razorpay-card-header h2 {
+.cashfree-card-header h2 {
   font-size: 18px;
   font-weight: 700;
   color: #0f172a;
   margin: 0 0 4px;
 }
-.razorpay-card-header p {
+.cashfree-card-header p {
   font-size: 13px;
   color: #64748b;
   margin: 0;
   line-height: 1.45;
 }
 
-.razorpay-preset-row {
+.cashfree-preset-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1285,7 +1285,7 @@ progress.project-progress-bar::-moz-progress-bar {
   color: #64748b;
 }
 
-.razorpay-form-row {
+.cashfree-form-row {
   display: flex;
   align-items: flex-end;
   gap: 14px;
@@ -1311,7 +1311,7 @@ progress.project-progress-bar::-moz-progress-bar {
   color: #0f172a !important;
 }
 
-.razorpay-submit-btn {
+.cashfree-submit-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1325,13 +1325,13 @@ progress.project-progress-bar::-moz-progress-bar {
   transition: all 0.15s ease;
   height: 42px;
 }
-.razorpay-submit-btn:hover:not(:disabled) {
+.cashfree-submit-btn:hover:not(:disabled) {
   background: #0070d8;
   transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(0, 130, 249, 0.45);
 }
 
-.razorpay-trust-strip {
+.cashfree-trust-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1375,7 +1375,7 @@ progress.project-progress-bar::-moz-progress-bar {
   font-size: 13px;
 }
 
-.razorpay-method-pill {
+.cashfree-method-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1451,8 +1451,8 @@ progress.project-progress-bar::-moz-progress-bar {
   align-items: center;
 }
 
-/* ── Razorpay Sandbox Modal ── */
-.rzp-sandbox-backdrop {
+/* ── Cashfree Sandbox Modal ── */
+.cf-sandbox-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.65);
@@ -1463,11 +1463,11 @@ progress.project-progress-bar::-moz-progress-bar {
   z-index: 10000;
   animation: backdrop-fade-in 0.2s ease-out;
 }
-.rzp-sandbox-backdrop.closing {
+.cf-sandbox-backdrop.closing {
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-.rzp-sandbox-dialog {
+.cf-sandbox-dialog {
   background: #ffffff;
   border-radius: 12px;
   width: min(92vw, 480px);
@@ -1478,7 +1478,7 @@ progress.project-progress-bar::-moz-progress-bar {
   flex-direction: column;
   animation: dialog-scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.rzp-sandbox-header {
+.cf-sandbox-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1486,14 +1486,14 @@ progress.project-progress-bar::-moz-progress-bar {
   color: #ffffff;
   padding: 16px 20px;
 }
-.rzp-sandbox-brand {
+.cf-sandbox-brand {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 16px;
   letter-spacing: 0.02em;
 }
-.rzp-sandbox-tag {
+.cf-sandbox-tag {
   font-size: 10px;
   font-weight: 700;
   background: rgba(255, 255, 255, 0.2);
@@ -1501,7 +1501,7 @@ progress.project-progress-bar::-moz-progress-bar {
   border-radius: 4px;
   letter-spacing: 0.05em;
 }
-.rzp-sandbox-close {
+.cf-sandbox-close {
   background: transparent;
   border: none;
   color: #ffffff;
@@ -1511,11 +1511,11 @@ progress.project-progress-bar::-moz-progress-bar {
   opacity: 0.8;
   transition: opacity 0.15s ease;
 }
-.rzp-sandbox-close:hover {
+.cf-sandbox-close:hover {
   opacity: 1;
 }
 
-.rzp-sandbox-summary {
+.cf-sandbox-summary {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1523,53 +1523,53 @@ progress.project-progress-bar::-moz-progress-bar {
   padding: 14px 20px;
   border-bottom: 1px solid #e2e8f0;
 }
-.rzp-sandbox-sub {
+.cf-sandbox-sub {
   display: block;
   font-size: 10px;
   font-weight: 700;
   color: #64748b;
   letter-spacing: 0.05em;
 }
-.rzp-sandbox-company {
+.cf-sandbox-company {
   font-size: 14px;
   color: #0f172a;
 }
-.rzp-sandbox-desc {
+.cf-sandbox-desc {
   display: block;
   font-size: 11px;
   color: #64748b;
 }
-.rzp-sandbox-amount {
+.cf-sandbox-amount {
   text-align: right;
 }
-.rzp-sandbox-amount span {
+.cf-sandbox-amount span {
   display: block;
   font-size: 10px;
   font-weight: 700;
   color: #64748b;
 }
-.rzp-sandbox-amount b {
+.cf-sandbox-amount b {
   font-size: 18px;
   color: #0082f9;
 }
 
-.rzp-sandbox-body {
+.cf-sandbox-body {
   padding: 18px 20px;
   overflow-y: auto;
 }
-.rzp-sandbox-instruction {
+.cf-sandbox-instruction {
   font-size: 12.5px;
   color: #475569;
   margin: 0 0 12px;
   font-weight: 500;
 }
-.rzp-method-tabs {
+.cf-method-tabs {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-bottom: 14px;
 }
-.rzp-method-tab {
+.cf-method-tab {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1584,20 +1584,20 @@ progress.project-progress-bar::-moz-progress-bar {
   transition: all 0.15s ease;
   text-align: left;
 }
-.rzp-method-tab.active {
+.cf-method-tab.active {
   background: #eff6ff;
   border-color: #0082f9;
   color: #0082f9;
   box-shadow: 0 0 0 1px #0082f9;
 }
-.rzp-field-label {
+.cf-field-label {
   display: block;
   font-size: 11px;
   font-weight: 600;
   color: #64748b;
   margin-bottom: 4px;
 }
-.rzp-input {
+.cf-input {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid #cbd5e1;
@@ -1606,14 +1606,14 @@ progress.project-progress-bar::-moz-progress-bar {
   background: #f8fafc;
   box-sizing: border-box;
 }
-.rzp-help-text {
+.cf-help-text {
   display: block;
   font-size: 11px;
   color: #94a3b8;
   margin-top: 4px;
 }
 
-.rzp-security-note {
+.cf-security-note {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1624,7 +1624,7 @@ progress.project-progress-bar::-moz-progress-bar {
   color: #64748b;
 }
 
-.rzp-sandbox-footer {
+.cf-sandbox-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1633,7 +1633,7 @@ progress.project-progress-bar::-moz-progress-bar {
   background: #f8fafc;
   border-top: 1px solid #e2e8f0;
 }
-.rzp-btn {
+.cf-btn {
   padding: 9px 16px;
   border-radius: 6px;
   font-size: 13px;
@@ -1641,21 +1641,21 @@ progress.project-progress-bar::-moz-progress-bar {
   cursor: pointer;
   transition: all 0.15s ease;
 }
-.rzp-btn-pay {
+.cf-btn-pay {
   background: #0082f9;
   color: #ffffff;
   border: none;
   flex: 1;
 }
-.rzp-btn-pay:hover:not(:disabled) {
+.cf-btn-pay:hover:not(:disabled) {
   background: #0070d8;
 }
-.rzp-btn-cancel {
+.cf-btn-cancel {
   background: transparent;
   color: #ef4444;
   border: 1px solid #fca5a5;
   font-size: 12px;
 }
-.rzp-btn-cancel:hover {
+.cf-btn-cancel:hover {
   background: #fee2e2;
 }

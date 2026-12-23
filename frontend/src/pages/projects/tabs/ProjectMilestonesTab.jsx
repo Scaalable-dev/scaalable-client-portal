@@ -60,22 +60,24 @@ export default function ProjectMilestonesTab({ project }) {
       const today = new Date()
       today.setHours(0, 0, 0, 0)
       const launch = new Date(targetLaunch)
-      launch.setHours(0, 0, 0, 0)
-      const diff = Math.round((launch - today) / (1000 * 60 * 60 * 24))
-      launchDays = diff
+      if (!Number.isNaN(launch.getTime())) {
+        launch.setHours(0, 0, 0, 0)
+        const diff = Math.round((launch - today) / (1000 * 60 * 60 * 24))
+        launchDays = diff
 
-      if (completionRate === 100) {
-        launchText = 'Delivered & Launched'
-        launchTone = 'success'
-      } else if (diff < 0) {
-        launchText = `${Math.abs(diff)}d past target launch`
-        launchTone = 'danger'
-      } else if (diff === 0) {
-        launchText = 'Launching Today!'
-        launchTone = 'warning'
-      } else {
-        launchText = `${diff} Days to Launch`
-        launchTone = diff <= 7 ? 'warning' : 'normal'
+        if (completionRate === 100) {
+          launchText = 'Delivered & Launched'
+          launchTone = 'success'
+        } else if (diff < 0) {
+          launchText = `${Math.abs(diff)}d past target launch`
+          launchTone = 'danger'
+        } else if (diff === 0) {
+          launchText = 'Launching Today!'
+          launchTone = 'warning'
+        } else {
+          launchText = `${diff} Days to Launch`
+          launchTone = diff <= 7 ? 'warning' : 'normal'
+        }
       }
     } catch {
       launchText = formatDate(targetLaunch)

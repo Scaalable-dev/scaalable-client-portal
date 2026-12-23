@@ -26,6 +26,7 @@ import LoadingState from '../../../components/ui/LoadingState'
 import ErrorState from '../../../components/ui/ErrorState'
 import EmptyState from '../../../components/ui/EmptyState'
 import { formatDate } from '../../../utils/formatters'
+import { validateUploadFile } from '../../../utils/validators'
 
 export default function ProjectSupportTab({ project }) {
   const [tickets, setTickets] = useState([])
@@ -83,16 +84,30 @@ export default function ProjectSupportTab({ project }) {
 
   async function handleCreateTicket(e) {
     e.preventDefault()
-    if (!newTicket.subject.trim() || !newTicket.description.trim()) return
+    const subject = newTicket.subject.trim()
+    const description = newTicket.description.trim()
+    if (subject.length < 3 || subject.length > 200) {
+      toast('Ticket subject must be between 3 and 200 characters.')
+      return
+    }
+    if (description.length < 5 || description.length > 5000) {
+      toast('Ticket description must be between 5 and 5000 characters.')
+      return
+    }
+    const fileErr = validateUploadFile(newTicket.file)
+    if (fileErr) {
+      toast(fileErr)
+      return
+    }
 
     setBusy(true)
     try {
       const formData = new FormData()
       formData.append('projectId', project.projectId)
-      formData.append('subject', newTicket.subject.trim())
+      formData.append('subject', subject)
       formData.append('category', newTicket.category)
       formData.append('priority', newTicket.priority)
-      formData.append('description', newTicket.description.trim())
+      formData.append('description', description)
       if (newTicket.file) {
         formData.append('file', newTicket.file)
       }
@@ -114,8 +129,18 @@ export default function ProjectSupportTab({ project }) {
 
   async function handleSendReply(e) {
     e.preventDefault()
-    if (!replyText.trim() && !replyFile) return
+    const trimmedReply = replyText.trim()
+    if (!trimmedReply && !replyFile) return
     if (!activeTicket) return
+    if (trimmedReply.length > 4000) {
+      toast('Reply cannot exceed 4000 characters.')
+      return
+    }
+    const fileErr = validateUploadFile(replyFile)
+    if (fileErr) {
+      toast(fileErr)
+      return
+    }
 
     setBusy(true)
     try {
@@ -610,7 +635,7 @@ export default function ProjectSupportTab({ project }) {
                 </div>
 
                 <p style={{ margin: '8px 0 10px', fontSize: '13px', color: 'var(--muted)', lineHeight: 1.5 }}>
-                  {t.description.length > 180 ? t.description.slice(0, 180) + '…' : t.description}
+                  {String(t.description || '').length > 180 ? String(t.description || '').slice(0, 180) + '…' : (t.description || '')}
                 </p>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', color: '#64748b', borderTop: '1px solid var(--line)', paddingTop: '8px', marginTop: '6px' }}>

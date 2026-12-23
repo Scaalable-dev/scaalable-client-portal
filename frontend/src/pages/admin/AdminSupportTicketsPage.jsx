@@ -37,6 +37,7 @@ import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
 import EmptyState from '../../components/ui/EmptyState'
 import { formatDate } from '../../utils/formatters'
+import { isValidEmail, isValidOptionalPhone, validateUploadFile } from '../../utils/validators'
 
 export default function AdminSupportTicketsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -167,14 +168,28 @@ export default function AdminSupportTicketsPage() {
 
   async function handleSaveTicketSettings() {
     if (!activeTicket) return
+    const trimmedEmail = contactEmail.trim()
+    const trimmedPhone = contactPhone.trim()
+    if (contactName.trim().length > 100 || contactRole.trim().length > 100) {
+      toast('Assigned contact name and role must be 100 characters or fewer.')
+      return
+    }
+    if (trimmedEmail && (trimmedEmail.length > 100 || !isValidEmail(trimmedEmail))) {
+      toast('Enter a valid contact email address.')
+      return
+    }
+    if (trimmedPhone && (trimmedPhone.length > 20 || !isValidOptionalPhone(trimmedPhone))) {
+      toast('Enter a valid contact phone number (7–20 digits).')
+      return
+    }
     setBusy(true)
     try {
       const updated = await api.patch(`/admin/tickets/${activeTicket.ticketId}/status`, {
         status: ticketStatus,
         priority: ticketPriority,
         assignedContactName: contactName.trim(),
-        assignedContactEmail: contactEmail.trim(),
-        assignedContactPhone: contactPhone.trim(),
+        assignedContactEmail: trimmedEmail,
+        assignedContactPhone: trimmedPhone,
         assignedContactRole: contactRole.trim()
       })
       toast('Ticket status and assigned contact updated. Client notified by email.')
@@ -189,13 +204,23 @@ export default function AdminSupportTicketsPage() {
 
   async function handleSendReply(e) {
     e.preventDefault()
-    if (!replyText.trim() && !replyFile) return
+    const trimmedReply = replyText.trim()
+    if (!trimmedReply && !replyFile) return
     if (!activeTicket) return
+    if (trimmedReply.length > 4000) {
+      toast('Reply cannot exceed 4000 characters.')
+      return
+    }
+    const fileErr = validateUploadFile(replyFile)
+    if (fileErr) {
+      toast(fileErr)
+      return
+    }
 
     setBusy(true)
     try {
       const formData = new FormData()
-      formData.append('message', replyText.trim() || 'Shared an attachment.')
+      formData.append('message', trimmedReply || 'Shared an attachment.')
       if (replyFile) {
         formData.append('file', replyFile)
       }
@@ -897,7 +922,7 @@ export default function AdminSupportTicketsPage() {
                     </div>
 
                     <p style={{ margin: '8px 0 10px', fontSize: '13px', color: 'var(--muted)', lineHeight: 1.5 }}>
-                      {t.description.length > 180 ? t.description.slice(0, 180) + '…' : t.description}
+                      {String(t.description || '').length > 180 ? String(t.description || '').slice(0, 180) + '…' : (t.description || '')}
                     </p>
 
                     {/* Footer with Quick 1-Click Status Push and Manage Link */}

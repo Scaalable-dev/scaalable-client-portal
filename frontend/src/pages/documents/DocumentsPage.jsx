@@ -9,6 +9,7 @@ import LoadingState from '../../components/ui/LoadingState'
 import EmptyState from '../../components/ui/EmptyState'
 import ErrorState from '../../components/ui/ErrorState'
 import { formatDate } from '../../utils/formatters'
+import { validateUploadFile } from '../../utils/validators'
 
 export default function DocumentsPage({ admin = false, embedded = false, project: providedProject }) {
   const { user } = useAuth()
@@ -23,6 +24,7 @@ export default function DocumentsPage({ admin = false, embedded = false, project
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [uploadError, setUploadError] = useState('')
   const toast = useToast()
 
   async function load() {
@@ -63,8 +65,14 @@ export default function DocumentsPage({ admin = false, embedded = false, project
   async function upload(e) {
     e.preventDefault()
     if (!file || isReadOnly) return
+    const fileErr = validateUploadFile(file)
+    if (fileErr) {
+      setUploadError(fileErr)
+      toast(fileErr)
+      return
+    }
     setBusy(true)
-    setError('')
+    setUploadError('')
     try {
       const data = new FormData()
       data.append('file', file)
@@ -73,7 +81,8 @@ export default function DocumentsPage({ admin = false, embedded = false, project
       toast('Document uploaded successfully.')
       await load()
     } catch (e) {
-      setError(e.message)
+      setUploadError(e.message || 'Could not upload document.')
+      toast('Upload failed: ' + (e.message || 'Please try again.'))
     } finally {
       setBusy(false)
     }
@@ -83,7 +92,7 @@ export default function DocumentsPage({ admin = false, embedded = false, project
     try {
       await api.download(`/projects/${projectId}/documents/${doc.documentId}/download`, doc.fileName)
     } catch (e) {
-      setError(e.message)
+      toast(e.message || 'Could not download document.')
     }
   }
 
@@ -187,6 +196,13 @@ export default function DocumentsPage({ admin = false, embedded = false, project
               <input type="file" onChange={e => { setFile(e.target.files?.[0] || null); e.target.value = '' }} />
             </label>
           )}
+        </div>
+      )}
+
+      {!isReadOnly && uploadError && (
+        <div className="inline-error" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+          <span>{uploadError}</span>
+          <button type="button" onClick={() => setUploadError('')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 700 }}>×</button>
         </div>
       )}
 

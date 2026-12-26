@@ -9,6 +9,11 @@ pipeline {
 
     parameters {
         string(
+            name: 'DEPLOY_BRANCH',
+            defaultValue: 'main',
+            description: 'Branch allowed to deploy in Multibranch jobs (e.g. main or bug/ayus-1-add-jenkins-bugfix). Avoids editing Jenkinsfile.'
+        )
+        string(
             name: 'ROLLBACK_TAG',
             defaultValue: '',
             description: 'Optional: enter an existing image tag (e.g. 12-a1b2c3d) to roll back without rebuilding. Leave empty for normal deploy.'
@@ -23,8 +28,6 @@ pipeline {
     }
 
     environment {
-        // Set to 'main' after merging this branch into main
-        DEPLOY_BRANCH        = 'bug/ayus-1-add-jenkins-bugfix'
         COMPOSE_PROJECT_NAME = 'scaalable-client-portal'
         API_IMAGE_REPO       = 'scaalable-client-portal-api'
         FRONTEND_IMAGE_REPO  = 'scaalable-client-portal-frontend'
@@ -50,7 +53,7 @@ pipeline {
         stage('Prepare & Verify') {
             when {
                 // Works for both standard Pipeline jobs (BRANCH_NAME is null) and Multibranch jobs
-                expression { !env.BRANCH_NAME || env.BRANCH_NAME == env.DEPLOY_BRANCH }
+                expression { !env.BRANCH_NAME || !params.DEPLOY_BRANCH || env.BRANCH_NAME == params.DEPLOY_BRANCH }
             }
             steps {
                 sh '''
@@ -104,7 +107,7 @@ pipeline {
 
         stage('Build & Deploy') {
             when {
-                expression { !env.BRANCH_NAME || env.BRANCH_NAME == env.DEPLOY_BRANCH }
+                expression { !env.BRANCH_NAME || !params.DEPLOY_BRANCH || env.BRANCH_NAME == params.DEPLOY_BRANCH }
             }
             steps {
                 withCredentials([
@@ -141,7 +144,7 @@ pipeline {
 
         stage('Health Check') {
             when {
-                expression { !env.BRANCH_NAME || env.BRANCH_NAME == env.DEPLOY_BRANCH }
+                expression { !env.BRANCH_NAME || !params.DEPLOY_BRANCH || env.BRANCH_NAME == params.DEPLOY_BRANCH }
             }
             steps {
                 sh '''

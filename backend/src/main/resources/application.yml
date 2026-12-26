@@ -4,9 +4,10 @@ server:
     include-message: always
 spring:
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/client_portal}
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/client_portal?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true}
     username: ${SPRING_DATASOURCE_USERNAME:portal_user}
     password: ${SPRING_DATASOURCE_PASSWORD:local_dev_password_change_me}
+    driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
       ddl-auto: update

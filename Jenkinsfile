@@ -202,6 +202,7 @@ pipeline {
                 docker image prune -f || true
                 echo "Available rollback tags:"
                 docker images "$API_IMAGE_REPO" --format '  {{.Tag}}  ({{.CreatedAt}})'
+                rm -f .deploy_target_tag .deploy_prev_tag .deploy_started
             '''
             echo "Deployment succeeded! Frontend: 127.0.0.1:${FRONTEND_PORT}, API: 127.0.0.1:${API_PORT}"
         }
@@ -239,12 +240,10 @@ pipeline {
                     else
                         echo "No previous deploy to auto-roll back to."
                     fi
+                    rm -f .deploy_target_tag .deploy_prev_tag .deploy_started
                 '''
             }
             echo "Deployment failed. Check the logs above."
-        }
-        always {
-            sh 'rm -f .deploy_target_tag .deploy_prev_tag .deploy_started'
         }
     }
 }

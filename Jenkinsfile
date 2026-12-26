@@ -6,7 +6,6 @@ pipeline {
         // http://<EC2-IP-or-DOMAIN>:<JENKINS_PORT>/github-webhook/
         githubPush()
     }
-
     parameters {
         string(
             name: 'DEPLOY_BRANCH',

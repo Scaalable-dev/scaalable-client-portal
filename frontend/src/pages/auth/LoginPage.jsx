@@ -3,9 +3,17 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { validateLoginForm } from '../../utils/validators'
+
+const REMEMBER_EMAIL_KEY = 'cp_remembered_email'
 
 export default function LoginPage() {
-  const [form, setForm] = useState({ email: '', password: '' })
+  const savedEmail = (() => {
+    try { return localStorage.getItem(REMEMBER_EMAIL_KEY) || '' } catch { return '' }
+  })()
+
+  const [form, setForm] = useState({ email: savedEmail, password: '' })
+  const [rememberMe, setRememberMe] = useState(Boolean(savedEmail))
   const [mode, setMode] = useState('CLIENT')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -17,10 +25,24 @@ export default function LoginPage() {
 
   async function submit(event) {
     event.preventDefault()
+    const trimmedEmail = form.email.trim()
+    const errs = validateLoginForm({ email: trimmedEmail, password: form.password })
+    if (Object.keys(errs).length > 0) {
+      setError(Object.values(errs)[0])
+      return
+    }
+
     setBusy(true)
     setError('')
     try {
-      const user = await login(form, mode)
+      const user = await login({ email: trimmedEmail.toLowerCase(), password: form.password }, mode)
+      try {
+        if (rememberMe) {
+          localStorage.setItem(REMEMBER_EMAIL_KEY, trimmedEmail.toLowerCase())
+        } else {
+          localStorage.removeItem(REMEMBER_EMAIL_KEY)
+        }
+      } catch {}
       toast('Login successful.')
       const destination = location.state?.from?.pathname
       navigate(destination || (user.role === 'ADMIN' ? '/admin/dashboard' : '/dashboard'), { replace: true })
@@ -43,18 +65,44 @@ export default function LoginPage() {
 
       {error && <div className="inline-error" role="alert">{error}</div>}
 
-      <form onSubmit={submit} className="auth-fields">
-        <label className="input-with-icon">
+      <form onSubmit={submit} className="auth-fields" noValidate>
+        <label className="input-with-icon" htmlFor="login-email">
           <Mail size={19} aria-hidden="true" />
-          <input type="email" required autoComplete="username" placeholder="Email address" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+          <input
+            id="login-email"
+            type="email"
+            required
+            aria-label="Email address"
+            autoComplete="username"
+            placeholder="Email address"
+            value={form.email}
+            onChange={e => { setForm({ ...form, email: e.target.value }); if (error) setError('') }}
+          />
         </label>
-        <label className="input-with-icon">
+        <label className="input-with-icon" htmlFor="login-password">
           <LockKeyhole size={19} aria-hidden="true" />
-          <input type={showPassword ? 'text' : 'password'} required autoComplete={mode === 'ADMIN' ? 'current-password' : 'current-password'} placeholder="Password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
-          <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          <input
+            id="login-password"
+            type={showPassword ? 'text' : 'password'}
+            required
+            aria-label="Password"
+            autoComplete="current-password"
+            placeholder="Password"
+            value={form.password}
+            onChange={e => { setForm({ ...form, password: e.target.value }); if (error) setError('') }}
+          />
+          <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
         </label>
         <div className="auth-options">
-          <label><input type="checkbox" /> Remember me</label>
+          <label>
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={e => setRememberMe(e.target.checked)}
+            /> Remember me
+          </label>
           <Link to="/forgot-password">Forgot password?</Link>
         </div>
         <button className="button button-primary auth-submit" disabled={busy} type="submit">

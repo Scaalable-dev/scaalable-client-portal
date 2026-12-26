@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { initials } from '../../utils/formatters'
 import { api } from '../../services/api'
 import SidebarLink from './SidebarLink'
+import ErrorBoundary from '../ui/ErrorBoundary'
 
 export default function AppLayout() {
   const { user, logout } = useAuth()
@@ -131,7 +132,11 @@ export default function AppLayout() {
           </button>
         </div>
       </header>
-      <div className="page-content"><Outlet /></div>
+      <div className="page-content">
+        <ErrorBoundary inline resetKey={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
+      </div>
       <footer className="app-footer"><span>© 2026 Scaalable</span><span><i/> All systems operational</span></footer>
     </main>
   </div>

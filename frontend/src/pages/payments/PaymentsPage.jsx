@@ -14,7 +14,7 @@ import {
   Wallet,
   Zap
 } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
@@ -23,14 +23,16 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import LoadingState from '../../components/ui/LoadingState'
 import EmptyState from '../../components/ui/EmptyState'
 import ErrorState from '../../components/ui/ErrorState'
+import PaginationBar from '../../components/ui/PaginationBar'
 import { formatDate, money } from '../../utils/formatters'
-import { launchRazorpayCheckout } from '../../utils/razorpay'
+import { launchCashfreeCheckout } from '../../utils/cashfree'
 
 export default function PaymentsPage({ admin = false, embedded = false, project: providedProject }) {
   const { user } = useAuth()
   const isAdmin = Boolean(admin || user?.role === 'ADMIN')
 
   const params = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const projectId = providedProject?.projectId || params.projectId
 
@@ -43,25 +45,43 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
   const [customAmount, setCustomAmount] = useState('')
 
   const [loading, setLoading] = useState(true)
+  const [tableBusy, setTableBusy] = useState(false)
+  const [page, setPage] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [payError, setPayError] = useState('')
   const [successInfo, setSuccessInfo] = useState(null)
   const toast = useToast()
 
-  async function load() {
-    setLoading(true)
-    setError('')
+  async function load({ silent = false, targetPage = page, tableOnly = false } = {}) {
+    if (tableOnly) {
+      setTableBusy(true)
+    } else if (!silent) {
+      setLoading(true)
+      setError('')
+    }
     try {
-      const data = await api.get(`/projects/${projectId}/payments`)
+      const data = await api.get(`/projects/${projectId}/payments?page=${targetPage}&size=10`)
       setSummary(data)
-      if (!providedProject) {
+      if (typeof data?.page === 'number') {
+        setPage(data.page)
+      }
+      if (!providedProject && !tableOnly) {
         const p = await api.get(`/projects/${projectId}`)
         setProject(p)
       }
     } catch (e) {
-      setError(e.message)
+      if (tableOnly) {
+        toast(e.message || 'Could not load requested payment page.')
+      } else if (!silent) {
+        setError(e.message)
+      }
     } finally {
-      setLoading(false)
+      if (tableOnly) {
+        setTableBusy(false)
+      } else if (!silent) {
+        setLoading(false)
+      }
     }
   }
 
@@ -85,12 +105,53 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
   }
 
   useEffect(() => {
+    setPage(0)
     if (projectId) {
-      load()
+      load({ targetPage: 0 })
     } else {
       loadProjects()
     }
   }, [projectId])
+
+  // Verify returning Cashfree redirect flow (?order_id=...)
+  useEffect(() => {
+    const returnedOrderId = searchParams.get('order_id')
+    if (!projectId || !returnedOrderId || isAdmin) return
+
+    let active = true
+    async function verifyRedirectOrder() {
+      setBusy(true)
+      setPayError('')
+      try {
+        const verifiedPayment = await api.post(`/projects/${projectId}/payments/cashfree/verify`, {
+          orderId: returnedOrderId,
+          paymentMethod: 'CASHFREE'
+        })
+        if (!active) return
+        setSuccessInfo({
+          paymentId: verifiedPayment.transactionId || returnedOrderId,
+          amount: verifiedPayment.amount,
+          receiptUrl: verifiedPayment.receiptUrl
+        })
+        toast(`Payment of ${money(verifiedPayment.amount)} verified and recorded successfully via Cashfree!`)
+        setPage(0)
+        await load({ silent: true, targetPage: 0 })
+      } catch (err) {
+        if (!active) return
+        setPayError(err.message || 'Could not verify Cashfree payment.')
+      } finally {
+        if (active) {
+          setBusy(false)
+          const next = new URLSearchParams(searchParams)
+          next.delete('order_id')
+          setSearchParams(next, { replace: true })
+        }
+      }
+    }
+
+    verifyRedirectOrder()
+    return () => { active = false }
+  }, [projectId, searchParams, isAdmin])
 
   const totalCost = Number(summary?.totalAmount ?? project?.totalAmount ?? 0)
   const paidCost = Number(summary?.paidAmount ?? 0)
@@ -112,58 +173,78 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
     const payAmt = Number(activePayAmount)
 
     if (!payAmt || payAmt <= 0) {
-      setError('Please select or enter a valid amount greater than ₹0')
+      setPayError('Please select or enter a valid amount greater than ₹0')
       return
     }
     if (payAmt > remaining) {
-      setError(`Payment amount cannot exceed the remaining balance of ${money(remaining)}`)
+      setPayError(`Payment amount cannot exceed the remaining balance of ${money(remaining)}`)
       return
     }
 
     setBusy(true)
-    setError('')
+    setPayError('')
     setSuccessInfo(null)
 
     try {
-      // 1. Create Razorpay order on backend
-      const order = await api.post(`/projects/${projectId}/payments/razorpay/order`, {
+      // 1. Create Cashfree order on backend
+      const returnUrl = window.location.protocol === 'https:'
+        ? `${window.location.origin}/projects/${projectId}/payments?order_id={order_id}`
+        : undefined
+      const order = await api.post(`/projects/${projectId}/payments/cashfree/order`, {
         amount: payAmt,
-        notes: `Payment for project: ${project?.projectName || summary?.projectName || projectId}`
+        notes: `Payment for project: ${project?.projectName || summary?.projectName || projectId}`,
+        ...(returnUrl ? { returnUrl } : {})
       })
 
-      // 2. Launch Razorpay Checkout Modal (or Sandbox dialog if test key)
-      await launchRazorpayCheckout({
+      // 2. Launch Cashfree Checkout Modal (or Sandbox simulator if placeholder keys)
+      await launchCashfreeCheckout({
         order,
         onSuccess: async (verifyData) => {
           try {
-            // 3. Verify signature on backend & record successful payment
-            const verifiedPayment = await api.post(`/projects/${projectId}/payments/razorpay/verify`, verifyData)
+            // 3. Verify payment status on backend & record successful payment
+            const verifiedPayment = await api.post(`/projects/${projectId}/payments/cashfree/verify`, verifyData)
             setCustomAmount('')
             setPayOption('FULL')
+            setPayError('')
             setSuccessInfo({
-              paymentId: verifiedPayment.transactionId || verifyData.razorpayPaymentId,
+              paymentId: verifiedPayment.transactionId || verifyData.paymentId || order.orderId,
               amount: verifiedPayment.amount,
               receiptUrl: verifiedPayment.receiptUrl
             })
-            toast(`Payment of ${money(verifiedPayment.amount)} verified and recorded successfully via Razorpay!`)
-            await load()
+            toast(`Payment of ${money(verifiedPayment.amount)} verified and recorded successfully via Cashfree!`)
+            setPage(0)
+            await load({ silent: true, targetPage: 0 })
           } catch (err) {
-            setError(err.message || 'Signature verification failed.')
+            setPayError(err.message || 'Payment verification failed.')
             toast('Payment verification failed.')
+            await load({ silent: true })
           } finally {
             setBusy(false)
           }
         },
-        onFailure: (errMsg) => {
-          setError(errMsg || 'Razorpay payment was cancelled or failed.')
+        onFailure: async (errMsg) => {
+          const reason = errMsg || 'Payment was cancelled or aborted.'
+          await api.post(`/projects/${projectId}/payments/cashfree/abort`, {
+            orderId: order.orderId,
+            reason
+          }).catch(() => null)
+          setPayError('Payment was cancelled or aborted. No amount was charged — you can retry whenever ready.')
+          toast('Payment cancelled.')
+          await load({ silent: true })
           setBusy(false)
         },
-        onDismiss: () => {
+        onDismiss: async () => {
+          await api.post(`/projects/${projectId}/payments/cashfree/abort`, {
+            orderId: order.orderId,
+            reason: 'Checkout closed by user'
+          }).catch(() => null)
+          setPayError('Checkout window was closed before completing payment. You can try again anytime.')
+          await load({ silent: true })
           setBusy(false)
         }
       })
     } catch (e) {
-      setError(e.message || 'Could not initiate Razorpay order.')
+      setPayError(e.message || 'Could not initiate Cashfree order.')
       setBusy(false)
     }
   }
@@ -280,8 +361,8 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
             title={isAdmin ? `Financials — ${project?.projectName || 'Project'}` : `Payments — ${project?.projectName || 'Project'}`}
             subtitle={
               isAdmin
-                ? "Review client billing summary, collection progress, and verified Razorpay receipts."
-                : "Secure payments powered by Razorpay with instant verification and automated receipts."
+                ? "Review client billing summary, collection progress, and verified Cashfree receipts."
+                : "Secure payments powered by Cashfree Payments with instant verification and automated receipts."
             }
           />
         </>
@@ -296,7 +377,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
           <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
             {isAdmin
               ? "Review project financial summary, collection status, and verified transaction receipts."
-              : "Review project balance, make fast secure payments via Razorpay, and download receipts."}
+              : "Review project balance, make fast secure payments via Cashfree, and download receipts."}
           </p>
         </div>
       )}
@@ -334,7 +415,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
               type="button"
               onClick={async () => {
                 try {
-                  await api.download(successInfo.receiptUrl, `Receipt-${successInfo.paymentId}.html`)
+                  await api.download(successInfo.receiptUrl, `Receipt-${successInfo.paymentId}.pdf`)
                 } catch (err) {
                   toast(err.message || 'Could not download receipt.')
                 }
@@ -478,12 +559,44 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                           color: '#0082f9'
                         }}
                       >
-                        ⚡ RAZORPAY GATEWAY
+                        ⚡ CASHFREE GATEWAY
                       </span>
                     </div>
                     <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 16px', lineHeight: 1.45 }}>
                       Select an amount to pay instantly using UPI, Debit/Credit Card, or Net Banking.
                     </p>
+
+                    {payError && (
+                      <div
+                        className="inline-error"
+                        role="alert"
+                        style={{
+                          marginBottom: '14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px'
+                        }}
+                      >
+                        <span>{payError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPayError('')}
+                          aria-label="Dismiss payment message"
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'inherit',
+                            cursor: 'pointer',
+                            fontWeight: 700,
+                            fontSize: '14px',
+                            lineHeight: 1
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
 
                     {/* Quick Amount Options (Pill buttons) */}
                     <div style={{ display: 'grid', gridTemplateColumns: remaining >= 2000 ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: '8px', marginBottom: '16px' }}>
@@ -492,7 +605,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                         onClick={() => {
                           setPayOption('FULL')
                           setCustomAmount('')
-                          setError('')
+                          setPayError('')
                         }}
                         style={{
                           padding: '10px 8px',
@@ -519,7 +632,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                           onClick={() => {
                             setPayOption('HALF')
                             setCustomAmount('')
-                            setError('')
+                            setPayError('')
                           }}
                           style={{
                             padding: '10px 8px',
@@ -545,7 +658,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                         type="button"
                         onClick={() => {
                           setPayOption('CUSTOM')
-                          setError('')
+                          setPayError('')
                         }}
                         style={{
                           padding: '10px 8px',
@@ -695,7 +808,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                     </span>
                   </div>
                   <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 16px', lineHeight: 1.5 }}>
-                    Payments are initiated directly by clients via the integrated Razorpay gateway. Admins have view-only access to track collections and audit receipts.
+                    Payments are initiated directly by clients via the integrated Cashfree gateway. Admins have view-only access to track collections and audit receipts.
                   </p>
 
                   <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', padding: '14px', display: 'grid', gap: '8px' }}>
@@ -746,19 +859,20 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                   Payment History & Receipts
                 </h3>
                 <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
-                  Verified Razorpay transaction records and official downloadable invoices.
+                  Verified Cashfree transaction records and official downloadable invoices.
                 </p>
               </div>
 
-              {summary?.payments?.length ? (
+              {(summary?.totalPayments ?? summary?.payments?.length) ? (
                 <span className="status-badge tone-info" style={{ fontSize: '11.5px' }}>
-                  <i /> {summary.payments.length} payment{summary.payments.length === 1 ? '' : 's'} recorded
+                  <i /> {summary.totalPayments ?? summary.payments.length} payment{(summary.totalPayments ?? summary.payments.length) === 1 ? '' : 's'} recorded
                 </span>
               ) : null}
             </div>
 
             {summary?.payments?.length ? (
-              <div className="table-wrap">
+              <>
+              <div className="table-wrap" style={{ opacity: tableBusy ? 0.55 : 1, transition: 'opacity 0.15s ease' }}>
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -793,7 +907,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                               borderRadius: '4px'
                             }}
                           >
-                            <Zap size={11} /> {p.paymentMethod || 'RAZORPAY'}
+                            <Zap size={11} /> {p.paymentMethod || 'CASHFREE'}
                           </span>
                         </td>
                         <td>
@@ -810,7 +924,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                               type="button"
                               onClick={async () => {
                                 try {
-                                  await api.download(p.receiptUrl, `Receipt-${p.transactionId || p.paymentId}.html`)
+                                  await api.download(p.receiptUrl, `Receipt-${p.transactionId || p.paymentId}.pdf`)
                                 } catch (err) {
                                   toast(err.message || 'Could not download receipt.')
                                 }
@@ -821,18 +935,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                               <Download size={12} /> Receipt
                             </button>
                           ) : (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '11.5px',
-                                color: '#16a34a',
-                                fontWeight: 600
-                              }}
-                            >
-                              <CheckCircle2 size={13} /> Verified
-                            </span>
+                            <span style={{ fontSize: '12px', color: '#94a3b8' }}>—</span>
                           )}
                         </td>
                       </tr>
@@ -840,6 +943,18 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                page={summary.page ?? page}
+                totalPages={summary.totalPages ?? 1}
+                totalItems={summary.totalPayments ?? summary.payments.length}
+                pageSize={summary.size ?? 10}
+                loading={tableBusy}
+                onPageChange={(nextPage) => {
+                  setPage(nextPage)
+                  load({ targetPage: nextPage, tableOnly: true })
+                }}
+              />
+              </>
             ) : (
               <EmptyState
                 icon={Receipt}

@@ -31,14 +31,16 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@scaalable.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       UPLOAD_DIR: /app/uploads
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-rzp_test_placeholder}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-placeholder_secret}
-      RAZORPAY_COMPANY_NAME: ${RAZORPAY_COMPANY_NAME:-Scaalable Portal}
-      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-placeholder_webhook_secret}
+      CASHFREE_APP_ID: ${CASHFREE_APP_ID:-cf_test_placeholder}
+      CASHFREE_SECRET_KEY: ${CASHFREE_SECRET_KEY:-placeholder_secret}
+      CASHFREE_ENV: ${CASHFREE_ENV:-sandbox}
+      CASHFREE_API_VERSION: ${CASHFREE_API_VERSION:-2023-08-01}
+      CASHFREE_COMPANY_NAME: ${CASHFREE_COMPANY_NAME:-Scaalable Portal}
     ports:
       - "8080:8080"
     volumes:
       - portal_uploads:/app/uploads
+      - portal_logs:/app/logs
     restart: unless-stopped
 
   frontend:
@@ -60,3 +62,4 @@ services:
 volumes:
   portal_db_data:
   portal_uploads:
+  portal_logs:

@@ -1,49 +1,37 @@
 services:
-  db:
-    image: postgres:16-alpine
-    container_name: client-portal-db
-    environment:
-      POSTGRES_DB: client_portal
-      POSTGRES_USER: portal_user
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-password@client}
-    ports:
-      - "5432:5432"
-    volumes:
-      - portal_db_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U portal_user -d client_portal"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-
   api:
+    image: scaalable-client-portal-api:${IMAGE_TAG:-latest}
     build: ./backend
     container_name: client-portal-api
-    depends_on:
-      db:
-        condition: service_healthy
+    extra_hosts:
+      # Lets the container reach the existing MySQL container's published port on the EC2 host
+      - "host.docker.internal:host-gateway"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/client_portal
-      SPRING_DATASOURCE_USERNAME: portal_user
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-password@client}
-      JWT_SECRET: ${JWT_SECRET:-wM4Z1lqWQvCt5pFNINl1scvH3aynXzj4oWyIjKmAMfU=}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@scaalable.com}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      SPRING_DATASOURCE_URL: "jdbc:mysql://${DB_HOST:-172.31.32.66}:${DB_PORT:-3306}/${DB_NAME:-client_portal}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL is required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
       UPLOAD_DIR: /app/uploads
       CASHFREE_APP_ID: ${CASHFREE_APP_ID:-cf_test_placeholder}
       CASHFREE_SECRET_KEY: ${CASHFREE_SECRET_KEY:-placeholder_secret}
       CASHFREE_ENV: ${CASHFREE_ENV:-sandbox}
       CASHFREE_API_VERSION: ${CASHFREE_API_VERSION:-2023-08-01}
       CASHFREE_COMPANY_NAME: ${CASHFREE_COMPANY_NAME:-Scaalable Portal}
+      CASHFREE_CURRENCY: ${CASHFREE_CURRENCY:-INR}
     ports:
-      - "8080:8080"
+      # Bound to localhost only; host Nginx proxies HTTPS traffic to the frontend.
+      # Default 8081 avoids colliding with Jenkins running on port 8080.
+      - "127.0.0.1:${API_PORT:-8081}:8080"
     volumes:
       - portal_uploads:/app/uploads
       - portal_logs:/app/logs
     restart: unless-stopped
 
   frontend:
+    image: scaalable-client-portal-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -55,11 +43,10 @@ services:
     depends_on:
       - api
     ports:
-      - "5173:80"
-      - "3000:80"
+      # Bound to localhost only; host Nginx proxies public HTTP/HTTPS traffic here.
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
     restart: unless-stopped
 
 volumes:
-  portal_db_data:
   portal_uploads:
   portal_logs:

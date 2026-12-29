@@ -15,13 +15,26 @@ export const formatDate = value => {
   }
 }
 
+export const formatMonth = value => {
+  if (!value) return '—'
+  try {
+    const [y, m] = String(value).trim().split('-')
+    const year = Number(y)
+    const month = Number(m)
+    if (!year || !month || month < 1 || month > 12) return String(value)
+    return new Date(year, month - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+  } catch {
+    return String(value)
+  }
+}
+
 export const statusLabel = value => String(value || 'PENDING').replaceAll('_', ' ')
 
 export const statusTone = value => {
   const status = String(value || 'PENDING').toLowerCase()
-  if (status === 'in_progress' || status === 'in progress' || status === 'active') return 'progress'
-  if (status === 'completed' || status === 'success') return 'success'
-  if (status === 'failed') return 'failed'
+  if (status === 'in_progress' || status === 'in progress' || status === 'active' || status === 'partial') return 'progress'
+  if (status === 'completed' || status === 'success' || status === 'paid' || status === 'settled') return 'success'
+  if (status === 'failed' || status === 'overdue') return 'failed'
   return 'pending'
 }
 

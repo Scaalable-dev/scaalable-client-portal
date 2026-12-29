@@ -109,7 +109,7 @@ export default function LoginPage() {
           <span>{busy ? 'Signing in…' : 'Login'}</span><ArrowRight size={20} />
         </button>
       </form>
-      {mode === 'CLIENT' && <div className="auth-bottom">Don&apos;t have an account? <Link to="/register">Register as Client</Link></div>}
+      {mode === 'CLIENT' && <p className="auth-admin-note">Client accounts are provisioned by your Scaalable administrator.</p>}
       {mode === 'ADMIN' && <p className="auth-admin-note">Use the administrator credentials configured in your backend <code>.env</code> file.</p>}
     </section>
   )

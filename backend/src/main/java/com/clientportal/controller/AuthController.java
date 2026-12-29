@@ -2,8 +2,6 @@ package com.clientportal.controller;
 
 import com.clientportal.dto.auth.AuthResponse;
 import com.clientportal.dto.auth.LoginRequest;
-import com.clientportal.dto.auth.RegisterRequest;
-import com.clientportal.dto.common.MessageResponse;
 import com.clientportal.entity.Client;
 import com.clientportal.repository.ClientRepository;
 import com.clientportal.security.JwtService;
@@ -41,32 +39,6 @@ public class AuthController {
         this.jwt = jwt;
         this.adminEmail = adminEmail;
         this.adminPassword = adminPassword;
-    }
-
-    @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public MessageResponse register(@Valid @RequestBody RegisterRequest request) {
-        String email = request.email().trim().toLowerCase();
-        String phone = request.phone().trim();
-
-        if (email.equalsIgnoreCase(adminEmail) || clients.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
-        }
-        if (clients.existsByPhone(phone)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
-        }
-
-        Client client = new Client();
-        client.setCompanyName(request.companyName().trim());
-        client.setCompanyAddress(request.companyAddress().trim());
-        client.setCity(request.city().trim());
-        client.setEmail(email);
-        client.setPhone(phone);
-        client.setPasswordHash(encoder.encode(request.password()));
-        clients.save(client);
-        log.info("New client registered [clientId={}, email={}]", client.getClientId(), email);
-
-        return new MessageResponse("Registration successful. Please log in.");
     }
 
     @PostMapping("/login")

@@ -1,5 +1,6 @@
 package com.clientportal.service;
 
+import com.clientportal.entity.Client;
 import com.clientportal.entity.SupportTicket;
 import com.clientportal.entity.TicketMessage;
 import org.slf4j.Logger;
@@ -93,6 +94,24 @@ public class EmailNotificationService {
             newStatus,
             ticket.getAssignedContactName(),
             ticket.getAssignedContactEmail()
+        );
+    }
+
+    public void notifyClientAccountCreated(Client client, String temporaryPassword) {
+        if (client == null) return;
+        log.info("""
+            ================================================================================
+            [EMAIL NOTIFICATION QUEUED: CLIENT ACCOUNT CREATED]
+            To: {}
+            Company: {}
+            Phone: {}
+            Temporary Password: [REDACTED IN LOGS - READY FOR EMAIL DISPATCH]
+            Note: Copy credentials from Admin Clients screen until SMTP is configured.
+            ================================================================================
+            """,
+            client.getEmail(),
+            client.getCompanyName(),
+            client.getPhone()
         );
     }
 }

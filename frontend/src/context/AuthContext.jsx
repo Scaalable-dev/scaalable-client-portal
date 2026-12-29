@@ -117,9 +117,7 @@ export function AuthProvider({ children }) {
     return profile
   }
 
-  async function register(payload) {
-    return api.post('/auth/register', payload, { public: true })
-  }
+  const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, logout])
 
   useEffect(() => {
     function handleUnauthorized() {
@@ -173,8 +171,6 @@ export function AuthProvider({ children }) {
       window.removeEventListener('focus', onFocus)
     }
   }, [user, silentRefreshIfNeeded])
-
-  const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, logout])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

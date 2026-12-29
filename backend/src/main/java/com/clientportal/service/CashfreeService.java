@@ -117,11 +117,24 @@ public class CashfreeService {
 
     @Transactional
     public CashfreeOrderResponse createOrder(Project project, BigDecimal amount, String notes) {
-        return createOrder(project, amount, notes, null);
+        return createOrder(project, amount, PaymentType.PROJECT, amount, BigDecimal.ZERO, null, notes, null);
     }
 
     @Transactional
     public CashfreeOrderResponse createOrder(Project project, BigDecimal amount, String notes, String returnUrl) {
+        return createOrder(project, amount, PaymentType.PROJECT, amount, BigDecimal.ZERO, null, notes, returnUrl);
+    }
+
+    @Transactional
+    public CashfreeOrderResponse createOrder(
+            Project project,
+            BigDecimal amount,
+            PaymentType paymentType,
+            BigDecimal projectAmount,
+            BigDecimal maintenanceAmount,
+            String maintenanceMonths,
+            String notes,
+            String returnUrl) {
         if (project == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid project and positive amount are required.");
         }
@@ -156,9 +169,14 @@ public class CashfreeService {
             sandbox = true;
         }
 
+        PaymentType resolvedType = paymentType != null ? paymentType : PaymentType.PROJECT;
         Payment payment = new Payment();
         payment.setProject(project);
         payment.setAmount(amount);
+        payment.setPaymentType(resolvedType);
+        payment.setProjectAmount(projectAmount != null ? projectAmount : (resolvedType == PaymentType.MAINTENANCE ? BigDecimal.ZERO : amount));
+        payment.setMaintenanceAmount(maintenanceAmount != null ? maintenanceAmount : BigDecimal.ZERO);
+        payment.setMaintenanceMonths(maintenanceMonths);
         payment.setPaymentMethod("CASHFREE");
         payment.setPaymentStatus(PaymentStatus.PENDING);
         payment.setOrderId(orderId);

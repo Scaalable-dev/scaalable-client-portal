@@ -64,13 +64,13 @@ export default function ProjectDetailsPage(){
 function ProjectTabRouter({project,onRefresh}){
  const {projectId}=useParams()
  return <Routes>
-  <Route index element={<ProjectOverviewTab project={project}/>}/>
+  <Route index element={<ProjectOverviewTab project={project} onProjectUpdated={onRefresh}/>}/>
   <Route path="milestones" element={<ProjectMilestonesTab project={project}/>}/>
   <Route path="requests" element={<ProjectFeedbackTab project={project}/>}/>
   <Route path="support" element={<ProjectSupportTab project={project}/>}/>
   <Route path="documents" element={<ProjectDocumentsTab project={project}/>}/>
-  <Route path="payments" element={<ProjectPaymentsTab project={project}/>}/>
+  <Route path="payments" element={<ProjectPaymentsTab project={project} onProjectUpdated={onRefresh}/>}/>
   <Route path="activity" element={<ProjectActivityTab project={project}/>}/>
-  <Route path="*" element={<ProjectOverviewTab project={project}/>}/>
+  <Route path="*" element={<ProjectOverviewTab project={project} onProjectUpdated={onRefresh}/>}/>
  </Routes>
 }

@@ -2,6 +2,7 @@ package com.clientportal.service;
 
 import com.clientportal.entity.Client;
 import com.clientportal.entity.Payment;
+import com.clientportal.entity.PaymentType;
 import com.clientportal.entity.Project;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
@@ -97,6 +98,26 @@ public class ReceiptPdfService {
             ? "Cashfree PG v3 Live Verification"
             : "Portal Ledger Record";
 
+        PaymentType pType = payment.getPaymentType();
+        String categoryLabel = switch (pType) {
+            case MAINTENANCE -> "Monthly Maintenance Fee";
+            case COMBINED -> "Project Build + Monthly Maintenance";
+            case PROJECT -> "Project Build Payment";
+        };
+        StringBuilder breakdown = new StringBuilder();
+        if (pType == PaymentType.PROJECT || pType == PaymentType.COMBINED) {
+            BigDecimal projAmt = payment.getProjectAmount() != null ? payment.getProjectAmount() : amount;
+            breakdown.append("Project Build: ").append(currency).append(" ").append(nf.format(projAmt));
+        }
+        if (pType == PaymentType.MAINTENANCE || pType == PaymentType.COMBINED) {
+            if (!breakdown.isEmpty()) breakdown.append("\n");
+            BigDecimal maintAmt = payment.getMaintenanceAmount() != null ? payment.getMaintenanceAmount() : amount;
+            String monthsText = formatMonthsSummary(payment.getMaintenanceMonths());
+            breakdown.append("Monthly Maintenance")
+                .append(monthsText.isBlank() ? "" : " (" + monthsText + ")")
+                .append(": ").append(currency).append(" ").append(nf.format(maintAmt));
+        }
+
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4, 42, 42, 42, 42);
         try {
@@ -182,7 +203,9 @@ public class ReceiptPdfService {
             addDetailCell(grid, "PAYMENT METHOD", methodDetail, labelFont, valueFont, true);
             addDetailCell(grid, "BANK REFERENCE / UTR", bankRef, labelFont, monoFont, true);
             addDetailCell(grid, "VERIFICATION SOURCE", sourceLabel, labelFont, valueFont, false);
-            addDetailCell(grid, "PAYMENT NOTES", firstNonBlank(payment.getNotes(), "Project invoice payment"), labelFont, valueFont, false);
+            addDetailCell(grid, "PAYMENT CATEGORY", categoryLabel, labelFont, valueFont, false);
+            addDetailCell(grid, "ITEMIZED BREAKDOWN", breakdown.toString(), labelFont, valueFont, true);
+            addDetailCell(grid, "PAYMENT NOTES", firstNonBlank(payment.getNotes(), "Project invoice payment"), labelFont, valueFont, true);
 
             document.add(grid);
 
@@ -226,6 +249,19 @@ public class ReceiptPdfService {
         cell.addElement(lbl);
         cell.addElement(val);
         table.addCell(cell);
+    }
+
+    private String formatMonthsSummary(String csv) {
+        if (csv == null || csv.isBlank()) return "";
+        String[] parts = csv.split(",");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            String trimmed = p.trim();
+            if (trimmed.isEmpty()) continue;
+            if (!sb.isEmpty()) sb.append(", ");
+            sb.append(ProjectBillingService.formatMonthLabel(trimmed));
+        }
+        return sb.toString();
     }
 
     private String firstNonBlank(String... candidates) {

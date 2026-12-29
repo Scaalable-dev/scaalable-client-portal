@@ -225,7 +225,17 @@ export default function AdminProjectsPage() {
                         projectId={p.projectId}
                       />
                     </td>
-                    <td><b>{money(p.totalAmount)}</b></td>
+                    <td>
+                      <b>{money(p.totalAmount)}</b>
+                      <small style={{ display: 'block', fontSize: '11px', color: '#16a34a' }}>
+                        {p.paidPercent ?? 0}% paid
+                      </small>
+                      {p.maintenanceEnabled && (
+                        <small style={{ display: 'block', fontSize: '11px', color: p.totalMaintenanceDue > 0 ? '#d97706' : '#64748b' }}>
+                          Maint: {money(p.monthlyMaintenanceFee)}/mo
+                        </small>
+                      )}
+                    </td>
                     <td>{formatDate(p.createdAt)}</td>
                     <td>
                       <Link className="table-action" to={`/admin/projects/${p.projectId}`}>

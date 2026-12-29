@@ -123,7 +123,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
     }
 
     public Tier classify(String method, String path, String contentType) {
-        if ("POST".equals(method) && ("/api/auth/login".equals(path) || "/api/auth/register".equals(path))) {
+        if ("POST".equals(method) && "/api/auth/login".equals(path)) {
             return Tier.AUTH;
         }
         if ("POST".equals(method) && "/api/auth/refresh".equals(path)) {

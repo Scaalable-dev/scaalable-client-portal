@@ -3,10 +3,12 @@ package com.clientportal.controller;
 import com.clientportal.dto.payment.*;
 import com.clientportal.entity.Payment;
 import com.clientportal.entity.PaymentStatus;
+import com.clientportal.entity.PaymentType;
 import com.clientportal.entity.Project;
 import com.clientportal.repository.PaymentRepository;
 import com.clientportal.service.AccessService;
 import com.clientportal.service.CashfreeService;
+import com.clientportal.service.ProjectBillingService;
 import com.clientportal.service.ReceiptPdfService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -31,16 +33,19 @@ public class PaymentController {
     private final AccessService access;
     private final CashfreeService cashfree;
     private final ReceiptPdfService receiptPdf;
+    private final ProjectBillingService billing;
 
     public PaymentController(
             PaymentRepository payments,
             AccessService access,
             CashfreeService cashfree,
-            ReceiptPdfService receiptPdf) {
+            ReceiptPdfService receiptPdf,
+            ProjectBillingService billing) {
         this.payments = payments;
         this.access = access;
         this.cashfree = cashfree;
         this.receiptPdf = receiptPdf;
+        this.billing = billing;
     }
 
     @GetMapping("/payments/cashfree/config")
@@ -65,22 +70,15 @@ public class PaymentController {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
 
-        BigDecimal paid = payments.sumAmountByProject_ProjectIdAndPaymentStatus(projectId, PaymentStatus.SUCCESS);
-        if (paid == null) paid = BigDecimal.ZERO;
-        BigDecimal totalAmount = project.getTotalAmount() != null ? project.getTotalAmount() : BigDecimal.ZERO;
-        BigDecimal remaining = totalAmount.subtract(paid).max(BigDecimal.ZERO);
-
+        ProjectBillingService.BillingSnapshot snapshot = billing.compute(project);
         Page<Payment> pageResult = payments.findByProject_ProjectIdOrderByPaymentDateDescPaymentIdDesc(
             projectId,
             PageRequest.of(safePage, safeSize)
         );
 
-        return new ProjectPaymentSummaryResponse(
-            project.getProjectId(),
-            project.getProjectName(),
-            totalAmount,
-            paid,
-            remaining,
+        return ProjectPaymentSummaryResponse.of(
+            project,
+            snapshot,
             pageResult.getContent().stream().map(PaymentResponse::from).toList(),
             pageResult.getNumber(),
             pageResult.getSize(),
@@ -89,7 +87,7 @@ public class PaymentController {
         );
     }
 
-    // Cashfree: Create Order
+    // Cashfree: Create Order (supports Project, Monthly Maintenance, or Combined checkout)
     @PostMapping("/projects/{projectId}/payments/cashfree/order")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -101,20 +99,85 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admins have read-only access to payments.");
         }
         Project project = access.projectForUser(projectId, authentication);
+        ProjectBillingService.BillingSnapshot snapshot = billing.compute(project);
 
-        BigDecimal paid = payments.findByProject_ProjectId(projectId).stream()
-            .filter(p -> p.getPaymentStatus() == PaymentStatus.SUCCESS)
-            .map(Payment::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalAmount = project.getTotalAmount() != null ? project.getTotalAmount() : BigDecimal.ZERO;
-        BigDecimal remaining = totalAmount.subtract(paid).max(BigDecimal.ZERO);
+        boolean payMaintenance = Boolean.TRUE.equals(request.includeMaintenance());
+        boolean payProject = request.includeProject() != null
+            ? Boolean.TRUE.equals(request.includeProject())
+            : !payMaintenance;
 
-        if (request.amount().compareTo(remaining) > 0) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Payment amount (₹" + request.amount() + ") exceeds remaining project balance (₹" + remaining + ")");
+        if (!payProject && !payMaintenance) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least Project balance or Monthly Maintenance to pay.");
         }
 
-        return cashfree.createOrder(project, request.amount(), request.notes(), request.returnUrl());
+        BigDecimal effectiveProjectAmount = BigDecimal.ZERO;
+        if (payProject) {
+            BigDecimal requestedProjectAmt = request.projectAmount() != null ? request.projectAmount() : request.amount();
+            if (requestedProjectAmt == null || requestedProjectAmt.compareTo(BigDecimal.ONE) < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Project payment amount must be at least ₹1.00.");
+            }
+            if (requestedProjectAmt.compareTo(snapshot.remainingAmount()) > 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment amount (₹" + requestedProjectAmt + ") exceeds remaining project balance (₹" + snapshot.remainingAmount() + ")"
+                );
+            }
+            effectiveProjectAmount = requestedProjectAmt;
+        }
+
+        BigDecimal effectiveMaintenanceAmount = BigDecimal.ZERO;
+        String maintenanceMonthsCsv = null;
+        if (payMaintenance) {
+            if (!snapshot.maintenanceEnabled() || snapshot.monthlyMaintenanceFee().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Monthly maintenance billing is not active for this project.");
+            }
+            if (snapshot.unpaidMaintenanceMonths().isEmpty() || snapshot.totalMaintenanceDue().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Monthly maintenance is already paid through " + snapshot.currentBillingMonthLabel() + ".");
+            }
+            effectiveMaintenanceAmount = snapshot.totalMaintenanceDue();
+            maintenanceMonthsCsv = String.join(",", snapshot.unpaidMaintenanceMonths());
+        }
+
+        BigDecimal totalOrderAmount = effectiveProjectAmount.add(effectiveMaintenanceAmount);
+        if (totalOrderAmount.compareTo(BigDecimal.ONE) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Minimum payment amount is ₹1.00.");
+        }
+
+        PaymentType paymentType = (payProject && payMaintenance)
+            ? PaymentType.COMBINED
+            : (payMaintenance ? PaymentType.MAINTENANCE : PaymentType.PROJECT);
+
+        String resolvedNotes = buildOrderNotes(project, paymentType, effectiveProjectAmount, effectiveMaintenanceAmount, snapshot, request.notes());
+        return cashfree.createOrder(
+            project,
+            totalOrderAmount,
+            paymentType,
+            effectiveProjectAmount,
+            effectiveMaintenanceAmount,
+            maintenanceMonthsCsv,
+            resolvedNotes,
+            request.returnUrl()
+        );
+    }
+
+    private String buildOrderNotes(
+            Project project,
+            PaymentType paymentType,
+            BigDecimal projectAmt,
+            BigDecimal maintAmt,
+            ProjectBillingService.BillingSnapshot snapshot,
+            String requestedNotes) {
+        if (paymentType == PaymentType.PROJECT) {
+            return (requestedNotes != null && !requestedNotes.isBlank())
+                ? requestedNotes.trim()
+                : "Project Payment for " + project.getProjectName();
+        }
+        String monthLabels = String.join(", ",
+            snapshot.unpaidMaintenanceMonths().stream().map(ProjectBillingService::formatMonthLabel).toList());
+        if (paymentType == PaymentType.MAINTENANCE) {
+            return "Monthly Maintenance (" + monthLabels + ") for " + project.getProjectName();
+        }
+        return "Project Payment (₹" + projectAmt + ") + Maintenance [" + monthLabels + "] (₹" + maintAmt + ") for " + project.getProjectName();
     }
 
     // Cashfree: Verify Payment Status and Record Successful Transaction
@@ -173,12 +236,8 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admins have read-only access to payments.");
         }
         Project project = access.projectForUser(projectId, authentication);
-        BigDecimal paid = payments.findByProject_ProjectId(projectId).stream()
-            .filter(payment -> payment.getPaymentStatus() == PaymentStatus.SUCCESS)
-            .map(Payment::getAmount)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalAmount = project.getTotalAmount() != null ? project.getTotalAmount() : BigDecimal.ZERO;
-        BigDecimal remaining = totalAmount.subtract(paid).max(BigDecimal.ZERO);
+        ProjectBillingService.BillingSnapshot snapshot = billing.compute(project);
+        BigDecimal remaining = snapshot.remainingAmount();
 
         if (request.amount().compareTo(remaining) > 0) {
             throw new ResponseStatusException(

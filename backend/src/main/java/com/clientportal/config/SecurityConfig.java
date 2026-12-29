@@ -36,7 +36,7 @@ public class SecurityConfig {
                 .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/auth/login", "/api/auth/register", "/actuator/health", "/api/payments/cashfree/webhook").permitAll()
+                .requestMatchers("/api/auth/login", "/actuator/health", "/api/payments/cashfree/webhook").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/services").permitAll()
                 .requestMatchers("/api/admin/**", "/api/dashboard/admin").hasRole("ADMIN")
                 .anyRequest().authenticated())

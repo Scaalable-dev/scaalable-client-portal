@@ -38,6 +38,23 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByTransactionId(String transactionId);
 
     @Query("""
+        SELECT COALESCE(SUM(
+            CASE
+                WHEN p.paymentType = com.clientportal.entity.PaymentType.MAINTENANCE THEN 0
+                WHEN p.projectAmount IS NOT NULL THEN p.projectAmount
+                ELSE p.amount
+            END
+        ), 0)
+        FROM Payment p
+        WHERE p.project.projectId = :projectId
+          AND p.paymentStatus = :status
+        """)
+    BigDecimal sumProjectAmountByProject_ProjectIdAndPaymentStatus(
+            @Param("projectId") Long projectId,
+            @Param("status") PaymentStatus status
+    );
+
+    @Query("""
         SELECT COALESCE(SUM(p.amount), 0)
         FROM Payment p
         WHERE p.project.projectId = :projectId

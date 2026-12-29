@@ -24,10 +24,10 @@ import LoadingState from '../../components/ui/LoadingState'
 import EmptyState from '../../components/ui/EmptyState'
 import ErrorState from '../../components/ui/ErrorState'
 import PaginationBar from '../../components/ui/PaginationBar'
-import { formatDate, money } from '../../utils/formatters'
+import { formatDate, formatMonth, money } from '../../utils/formatters'
 import { launchCashfreeCheckout } from '../../utils/cashfree'
 
-export default function PaymentsPage({ admin = false, embedded = false, project: providedProject }) {
+export default function PaymentsPage({ admin = false, embedded = false, project: providedProject, onProjectUpdated }) {
   const { user } = useAuth()
   const isAdmin = Boolean(admin || user?.role === 'ADMIN')
 
@@ -40,7 +40,9 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
   const [projects, setProjects] = useState([])
   const [summary, setSummary] = useState(null)
 
-  // Payment Selection Mode: 'FULL' | 'HALF' | 'CUSTOM'
+  // Payment Selection State (Checkboxes for Project Budget and/or Monthly Maintenance)
+  const [payProjectSelected, setPayProjectSelected] = useState(true)
+  const [payMaintenanceSelected, setPayMaintenanceSelected] = useState(false)
   const [payOption, setPayOption] = useState('FULL')
   const [customAmount, setCustomAmount] = useState('')
 
@@ -105,6 +107,13 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
   }
 
   useEffect(() => {
+    const rem = Math.max(0, Number(summary?.remainingAmount ?? 0))
+    const mDue = Math.max(0, Number(summary?.totalMaintenanceDue ?? 0))
+    setPayProjectSelected(rem > 0)
+    setPayMaintenanceSelected(mDue > 0)
+  }, [summary?.projectId, summary?.remainingAmount, summary?.totalMaintenanceDue])
+
+  useEffect(() => {
     setPage(0)
     if (projectId) {
       load({ targetPage: 0 })
@@ -136,6 +145,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
         toast(`Payment of ${money(verifiedPayment.amount)} verified and recorded successfully via Cashfree!`)
         setPage(0)
         await load({ silent: true, targetPage: 0 })
+        if (onProjectUpdated) await onProjectUpdated()
       } catch (err) {
         if (!active) return
         setPayError(err.message || 'Could not verify Cashfree payment.')
@@ -154,30 +164,61 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
   }, [projectId, searchParams, isAdmin])
 
   const totalCost = Number(summary?.totalAmount ?? project?.totalAmount ?? 0)
-  const paidCost = Number(summary?.paidAmount ?? 0)
+  const paidCost = Number(summary?.paidAmount ?? project?.paidAmount ?? 0)
   const remaining = Math.max(0, Number(summary?.remainingAmount ?? (totalCost - paidCost)))
-  const paidPercent = totalCost > 0 ? Math.min(100, Math.round((paidCost / totalCost) * 100)) : 0
+  const paidPercent = summary?.paidPercent ?? (totalCost > 0 ? Math.min(100, Math.round((paidCost / totalCost) * 100)) : 100)
 
-  // Determine active amount to pay based on current option
-  let activePayAmount = 0
-  if (payOption === 'FULL') {
-    activePayAmount = remaining
-  } else if (payOption === 'HALF') {
-    activePayAmount = Math.round(remaining / 2)
-  } else if (payOption === 'CUSTOM') {
-    activePayAmount = Number(customAmount) || 0
+  const maintEnabled = Boolean(summary?.maintenanceEnabled ?? project?.maintenanceEnabled)
+  const maintFee = Number(summary?.monthlyMaintenanceFee ?? project?.monthlyMaintenanceFee ?? 0)
+  const maintDue = Math.max(0, Number(summary?.totalMaintenanceDue ?? project?.totalMaintenanceDue ?? 0))
+  const unpaidMaintMonths = Array.isArray(summary?.unpaidMaintenanceMonths)
+    ? summary.unpaidMaintenanceMonths
+    : (Array.isArray(project?.unpaidMaintenanceMonths) ? project.unpaidMaintenanceMonths : [])
+  const overdueMaintMonths = Array.isArray(summary?.overdueMaintenanceMonths)
+    ? summary.overdueMaintenanceMonths
+    : (Array.isArray(project?.overdueMaintenanceMonths) ? project.overdueMaintenanceMonths : [])
+  const maintMonthLabel = summary?.currentBillingMonthLabel || project?.currentBillingMonthLabel || formatMonth(summary?.currentBillingMonth)
+  const maintPaidThisMonth = Boolean(summary?.maintenancePaidThisMonth ?? project?.maintenancePaidThisMonth)
+  const maintStatus = summary?.maintenanceStatus || project?.maintenanceStatus || (maintEnabled ? 'DUE' : 'DISABLED')
+
+  const halfRemaining = Number((remaining / 2).toFixed(2))
+  let selectedProjectAmt = 0
+  if (payProjectSelected && remaining > 0) {
+    if (payOption === 'FULL') {
+      selectedProjectAmt = remaining
+    } else if (payOption === 'HALF') {
+      selectedProjectAmt = halfRemaining
+    } else if (payOption === 'CUSTOM') {
+      selectedProjectAmt = Number(customAmount) || 0
+    }
   }
+  const selectedMaintAmt = (payMaintenanceSelected && maintEnabled && maintDue > 0) ? maintDue : 0
+  const activePayAmount = Number((selectedProjectAmt + selectedMaintAmt).toFixed(2))
+  const projectAmtInvalid = payProjectSelected && remaining > 0 && (selectedProjectAmt < 1 || selectedProjectAmt > remaining)
+  const hasAnyPayableDue = remaining > 0 || (maintEnabled && maintDue > 0)
 
   async function handleInitiatePayment(e) {
     if (e) e.preventDefault()
-    const payAmt = Number(activePayAmount)
 
-    if (!payAmt || payAmt <= 0) {
-      setPayError('Please select or enter a valid amount greater than ₹0')
+    const includeProject = Boolean(payProjectSelected && remaining > 0)
+    const includeMaintenance = Boolean(payMaintenanceSelected && maintEnabled && maintDue > 0)
+
+    if (!includeProject && !includeMaintenance) {
+      setPayError('Please select Project Payment or Monthly Maintenance using the checkboxes below.')
       return
     }
-    if (payAmt > remaining) {
-      setPayError(`Payment amount cannot exceed the remaining balance of ${money(remaining)}`)
+    if (includeProject) {
+      if (!selectedProjectAmt || selectedProjectAmt < 1) {
+        setPayError('Please enter a project payment amount of at least ₹1.')
+        return
+      }
+      if (selectedProjectAmt > remaining) {
+        setPayError(`Project payment amount cannot exceed remaining balance of ${money(remaining)}.`)
+        return
+      }
+    }
+    if (activePayAmount < 1) {
+      setPayError('Total checkout amount must be at least ₹1.')
       return
     }
 
@@ -191,7 +232,10 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
         ? `${window.location.origin}/projects/${projectId}/payments?order_id={order_id}`
         : undefined
       const order = await api.post(`/projects/${projectId}/payments/cashfree/order`, {
-        amount: payAmt,
+        amount: activePayAmount,
+        includeProject,
+        ...(includeProject ? { projectAmount: Number(selectedProjectAmt.toFixed(2)) } : {}),
+        includeMaintenance,
         notes: `Payment for project: ${project?.projectName || summary?.projectName || projectId}`,
         ...(returnUrl ? { returnUrl } : {})
       })
@@ -214,6 +258,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
             toast(`Payment of ${money(verifiedPayment.amount)} verified and recorded successfully via Cashfree!`)
             setPage(0)
             await load({ silent: true, targetPage: 0 })
+            if (onProjectUpdated) await onProjectUpdated()
           } catch (err) {
             setPayError(err.message || 'Payment verification failed.')
             toast('Payment verification failed.')
@@ -315,8 +360,17 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
 
                   <div style={{ borderTop: '1px solid var(--line)', marginTop: '16px', paddingTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div>
-                      <small style={{ color: '#64748b', fontSize: '11px', display: 'block' }}>Total Budget</small>
+                      <small style={{ color: '#64748b', fontSize: '11px', display: 'block' }}>
+                        Budget ({p.paidPercent ?? 0}% paid)
+                      </small>
                       <b style={{ fontSize: '15px', color: 'var(--text)' }}>{money(p.totalAmount)}</b>
+                      {p.maintenanceEnabled && (
+                        <small style={{ display: 'block', fontSize: '11px', color: p.totalMaintenanceDue > 0 ? '#d97706' : '#16a34a' }}>
+                          {p.totalMaintenanceDue > 0
+                            ? `Maint due: ${money(p.totalMaintenanceDue)}`
+                            : `Maint paid (${p.currentBillingMonthLabel || 'Current'})`}
+                        </small>
+                      )}
                     </div>
                     <span
                       className={`button button-small ${isAdmin ? 'button-outline' : 'button-primary'}`}
@@ -510,14 +564,52 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                     <b style={{ color: 'var(--text)' }}>{money(totalCost)}</b>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#64748b' }}>Paid & Verified:</span>
+                    <span style={{ color: '#64748b' }}>Paid & Verified ({paidPercent}%):</span>
                     <b style={{ color: '#16a34a' }}>{money(paidCost)}</b>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--line)', paddingTop: '8px', marginTop: '2px' }}>
-                    <span style={{ fontWeight: 600, color: 'var(--text)' }}>Remaining Due:</span>
+                    <span style={{ fontWeight: 600, color: 'var(--text)' }}>Remaining Build Due:</span>
                     <b style={{ color: remaining > 0 ? '#d97706' : '#16a34a', fontSize: '14px' }}>{money(remaining)}</b>
                   </div>
                 </div>
+
+                {/* Monthly Maintenance Status Block (Independent of Project Budget) */}
+                {maintEnabled && (
+                  <div
+                    style={{
+                      marginTop: '16px',
+                      padding: '12px 14px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: maintDue > 0 ? '#fffbeb' : '#f0fdf4',
+                      border: `1px solid ${maintDue > 0 ? '#fde68a' : '#bbf7d0'}`,
+                      display: 'grid',
+                      gap: '5px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: maintDue > 0 ? '#92400e' : '#166534' }}>
+                        Monthly Maintenance ({money(maintFee)}/mo)
+                      </span>
+                      <StatusBadge status={maintStatus} />
+                    </div>
+                    {maintDue > 0 ? (
+                      <>
+                        <div style={{ fontSize: '12.5px', color: '#78350f' }}>
+                          Total Maintenance Due: <b>{money(maintDue)}</b> ({unpaidMaintMonths.length} month{unpaidMaintMonths.length > 1 ? 's' : ''})
+                        </div>
+                        <small style={{ fontSize: '11.5px', color: '#92400e' }}>
+                          {overdueMaintMonths.length > 0
+                            ? `Includes overdue (${overdueMaintMonths.map(formatMonth).join(', ')}) + ${maintMonthLabel}`
+                            : `Due for ${maintMonthLabel}`}
+                        </small>
+                      </>
+                    ) : (
+                      <div style={{ fontSize: '12px', color: '#166534' }}>
+                        Paid for <b>{maintMonthLabel}</b> ✓ · Next billing cycle starts {formatDate(summary?.nextMaintenanceDueDate)}.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Trust Footer */}
@@ -531,7 +623,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
 
             {/* ── RIGHT COLUMN: FAST 1-CLICK PAY BOX (CLIENT ONLY) ── */}
             {!isAdmin && (
-              remaining > 0 ? (
+              hasAnyPayableDue ? (
                 <section
                   className="surface-card"
                   style={{
@@ -562,8 +654,8 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                         ⚡ CASHFREE GATEWAY
                       </span>
                     </div>
-                    <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 16px', lineHeight: 1.45 }}>
-                      Select an amount to pay instantly using UPI, Debit/Credit Card, or Net Banking.
+                    <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 14px', lineHeight: 1.45 }}>
+                      Select Project Budget, Monthly Maintenance, or both using the checkboxes below.
                     </p>
 
                     {payError && (
@@ -598,122 +690,197 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                       </div>
                     )}
 
-                    {/* Quick Amount Options (Pill buttons) */}
-                    <div style={{ display: 'grid', gridTemplateColumns: remaining >= 2000 ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: '8px', marginBottom: '16px' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayOption('FULL')
-                          setCustomAmount('')
-                          setPayError('')
-                        }}
-                        style={{
-                          padding: '10px 8px',
-                          borderRadius: 'var(--radius-sm)',
-                          border: payOption === 'FULL' ? '2px solid #0082f9' : '1px solid var(--line)',
-                          background: payOption === 'FULL' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
-                          color: payOption === 'FULL' ? '#0082f9' : 'var(--text)',
-                          fontWeight: 700,
-                          fontSize: '12px',
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
-                          Full Due
-                        </span>
-                        {money(remaining)}
-                      </button>
-
-                      {remaining >= 2000 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPayOption('HALF')
-                            setCustomAmount('')
-                            setPayError('')
-                          }}
-                          style={{
-                            padding: '10px 8px',
-                            borderRadius: 'var(--radius-sm)',
-                            border: payOption === 'HALF' ? '2px solid #0082f9' : '1px solid var(--line)',
-                            background: payOption === 'HALF' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
-                            color: payOption === 'HALF' ? '#0082f9' : 'var(--text)',
-                            fontWeight: 700,
-                            fontSize: '12px',
-                            cursor: 'pointer',
-                            textAlign: 'center',
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
-                            50% Due
-                          </span>
-                          {money(Math.round(remaining / 2))}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayOption('CUSTOM')
-                          setPayError('')
-                        }}
-                        style={{
-                          padding: '10px 8px',
-                          borderRadius: 'var(--radius-sm)',
-                          border: payOption === 'CUSTOM' ? '2px solid #0082f9' : '1px solid var(--line)',
-                          background: payOption === 'CUSTOM' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
-                          color: payOption === 'CUSTOM' ? '#0082f9' : 'var(--text)',
-                          fontWeight: 700,
-                          fontSize: '12px',
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
-                          Custom
-                        </span>
-                        Other Amount
-                      </button>
-                    </div>
-
-                    {/* Custom Amount Input Field (Only visible when Custom is selected) */}
-                    {payOption === 'CUSTOM' && (
-                      <div style={{ marginBottom: '16px' }}>
-                        <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text)', display: 'block', marginBottom: '6px' }}>
-                          Enter Custom Amount (₹):
-                        </label>
-                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                          <span style={{ position: 'absolute', left: '12px', fontWeight: 700, color: '#64748b', fontSize: '15px' }}>
-                            ₹
-                          </span>
+                    {/* Checkbox 1: Project Build Budget */}
+                    <div
+                      style={{
+                        border: payProjectSelected && remaining > 0 ? '1.5px solid #0082f9' : '1px solid var(--line)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '12px 14px',
+                        marginBottom: '12px',
+                        background: remaining <= 0 ? '#f8fafc' : (payProjectSelected ? 'rgba(0, 130, 249, 0.03)' : '#fff')
+                      }}
+                    >
+                      <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: remaining > 0 ? 'pointer' : 'default', gap: '8px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
                           <input
-                            type="number"
-                            min="1"
-                            max={remaining}
-                            step="any"
-                            value={customAmount}
-                            onChange={(e) => setCustomAmount(e.target.value)}
-                            placeholder={`e.g. ${Math.min(remaining, 10000)}`}
-                            autoFocus
-                            style={{
-                              width: '100%',
-                              padding: '9px 12px 9px 28px',
-                              fontSize: '15px',
-                              fontWeight: 700,
-                              borderRadius: 'var(--radius-sm)',
-                              border: '1px solid var(--line)',
-                              background: '#fff',
-                              color: 'var(--text)'
+                            type="checkbox"
+                            disabled={remaining <= 0}
+                            checked={payProjectSelected && remaining > 0}
+                            onChange={(e) => {
+                              setPayProjectSelected(e.target.checked)
+                              setPayError('')
                             }}
                           />
+                          Project Build Payment
+                        </span>
+                        <b style={{ fontSize: '13px', color: remaining > 0 ? '#0082f9' : '#16a34a' }}>
+                          {remaining > 0 ? `${money(remaining)} remaining` : 'Settled ✓'}
+                        </b>
+                      </label>
+
+                      {remaining > 0 && payProjectSelected && (
+                        <div style={{ marginTop: '12px' }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: remaining >= 2000 ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: '8px', marginBottom: payOption === 'CUSTOM' ? '12px' : 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayOption('FULL')
+                                setCustomAmount('')
+                                setPayError('')
+                              }}
+                              style={{
+                                padding: '9px 8px',
+                                borderRadius: 'var(--radius-sm)',
+                                border: payOption === 'FULL' ? '2px solid #0082f9' : '1px solid var(--line)',
+                                background: payOption === 'FULL' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
+                                color: payOption === 'FULL' ? '#0082f9' : 'var(--text)',
+                                fontWeight: 700,
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                                textAlign: 'center'
+                              }}
+                            >
+                              <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
+                                Full Due
+                              </span>
+                              {money(remaining)}
+                            </button>
+
+                            {remaining >= 2000 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPayOption('HALF')
+                                  setCustomAmount('')
+                                  setPayError('')
+                                }}
+                                style={{
+                                  padding: '9px 8px',
+                                  borderRadius: 'var(--radius-sm)',
+                                  border: payOption === 'HALF' ? '2px solid #0082f9' : '1px solid var(--line)',
+                                  background: payOption === 'HALF' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
+                                  color: payOption === 'HALF' ? '#0082f9' : 'var(--text)',
+                                  fontWeight: 700,
+                                  fontSize: '12px',
+                                  cursor: 'pointer',
+                                  textAlign: 'center'
+                                }}
+                              >
+                                <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
+                                  50% Due
+                                </span>
+                                {money(halfRemaining)}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayOption('CUSTOM')
+                                setPayError('')
+                              }}
+                              style={{
+                                padding: '9px 8px',
+                                borderRadius: 'var(--radius-sm)',
+                                border: payOption === 'CUSTOM' ? '2px solid #0082f9' : '1px solid var(--line)',
+                                background: payOption === 'CUSTOM' ? 'rgba(0, 130, 249, 0.08)' : '#fff',
+                                color: payOption === 'CUSTOM' ? '#0082f9' : 'var(--text)',
+                                fontWeight: 700,
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                                textAlign: 'center'
+                              }}
+                            >
+                              <span style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 500, marginBottom: '2px' }}>
+                                Custom
+                              </span>
+                              Other Amount
+                            </button>
+                          </div>
+
+                          {payOption === 'CUSTOM' && (
+                            <div>
+                              <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text)', display: 'block', marginBottom: '6px' }}>
+                                Enter Custom Project Amount (₹):
+                              </label>
+                              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                <span style={{ position: 'absolute', left: '12px', fontWeight: 700, color: '#64748b', fontSize: '15px' }}>
+                                  ₹
+                                </span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max={remaining}
+                                  step="0.01"
+                                  value={customAmount}
+                                  onChange={(e) => setCustomAmount(e.target.value)}
+                                  placeholder={`e.g. ${Math.min(remaining, 10000)}`}
+                                  style={{
+                                    width: '100%',
+                                    padding: '9px 12px 9px 28px',
+                                    fontSize: '15px',
+                                    fontWeight: 700,
+                                    borderRadius: 'var(--radius-sm)',
+                                    border: '1px solid var(--line)',
+                                    background: '#fff',
+                                    color: 'var(--text)'
+                                  }}
+                                />
+                              </div>
+                              <small style={{ color: '#64748b', fontSize: '11.5px', marginTop: '4px', display: 'block' }}>
+                                Enter any project amount between ₹1 and {money(remaining)}.
+                              </small>
+                            </div>
+                          )}
                         </div>
-                        <small style={{ color: '#64748b', fontSize: '11.5px', marginTop: '4px', display: 'block' }}>
-                          You can pay any amount between ₹1 and {money(remaining)}.
+                      )}
+                    </div>
+
+                    {/* Checkbox 2: Monthly Maintenance Fee (Separate & Carries Overdue Months) */}
+                    {maintEnabled && (
+                      <div
+                        style={{
+                          border: payMaintenanceSelected && maintDue > 0 ? '1.5px solid #d97706' : '1px solid var(--line)',
+                          borderRadius: 'var(--radius-sm)',
+                          padding: '12px 14px',
+                          marginBottom: '14px',
+                          background: maintDue <= 0 ? '#f0fdf4' : (payMaintenanceSelected ? '#fffbeb' : '#fff')
+                        }}
+                      >
+                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: maintDue > 0 ? 'pointer' : 'default', gap: '8px' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                            <input
+                              type="checkbox"
+                              disabled={maintDue <= 0}
+                              checked={payMaintenanceSelected && maintDue > 0}
+                              onChange={(e) => {
+                                setPayMaintenanceSelected(e.target.checked)
+                                setPayError('')
+                              }}
+                            />
+                            Monthly Maintenance Fee
+                          </span>
+                          <b style={{ fontSize: '13px', color: maintDue > 0 ? '#b45309' : '#16a34a' }}>
+                            {maintDue > 0 ? money(maintDue) : `Paid (${maintMonthLabel}) ✓`}
+                          </b>
+                        </label>
+
+                        <small style={{ display: 'block', fontSize: '11.5px', color: maintDue > 0 ? '#92400e' : '#166534', marginTop: '5px', paddingLeft: '22px' }}>
+                          {maintDue > 0
+                            ? `Covers: ${unpaidMaintMonths.map(formatMonth).join(', ')} (${unpaidMaintMonths.length} × ${money(maintFee)})`
+                            : `Current month settled. Refreshes automatically next month.`}
                         </small>
+                      </div>
+                    )}
+
+                    {/* Combined Checkout Summary */}
+                    {activePayAmount > 0 && (
+                      <div style={{ fontSize: '12.5px', color: '#475569', background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', padding: '9px 12px', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>
+                          Total Payable
+                          {selectedProjectAmt > 0 && selectedMaintAmt > 0 ? ' (Project + Maintenance)' : ''}
+                        </span>
+                        <b style={{ color: 'var(--text)', fontSize: '14px' }}>{money(activePayAmount)}</b>
                       </div>
                     )}
 
@@ -721,7 +888,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                     <button
                       type="button"
                       className="button button-primary"
-                      disabled={busy || !activePayAmount || activePayAmount <= 0 || activePayAmount > remaining}
+                      disabled={busy || activePayAmount < 1 || projectAmtInvalid}
                       onClick={handleInitiatePayment}
                       style={{
                         width: '100%',
@@ -766,10 +933,12 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                 >
                   <CheckCircle2 size={46} style={{ color: '#16a34a', marginBottom: '12px' }} />
                   <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#15803d', margin: '0 0 6px' }}>
-                    Project Settled in Full
+                    All Project & Maintenance Dues Settled
                   </h3>
-                  <p style={{ fontSize: '13px', color: '#166534', margin: 0, maxWidth: '280px', lineHeight: 1.5 }}>
-                    All invoices and project milestones have been settled in full. No payment is pending!
+                  <p style={{ fontSize: '13px', color: '#166534', margin: 0, maxWidth: '300px', lineHeight: 1.5 }}>
+                    {maintEnabled && maintPaidThisMonth
+                      ? `Build budget is settled and maintenance is paid for ${maintMonthLabel}. Next maintenance fee opens automatically next month.`
+                      : 'All invoices and project milestones have been settled in full. No payment is pending!'}
                   </p>
                 </section>
               )
@@ -825,11 +994,19 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                       <b style={{ color: '#16a34a' }}>{money(paidCost)} ({paidPercent}%)</b>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', borderTop: '1px dashed var(--line)', paddingTop: '8px', marginTop: '2px' }}>
-                      <span style={{ color: '#64748b', fontWeight: 600 }}>Outstanding Client Due:</span>
+                      <span style={{ color: '#64748b', fontWeight: 600 }}>Outstanding Build Due:</span>
                       <b style={{ color: remaining > 0 ? '#d97706' : '#16a34a', fontSize: '14px' }}>
                         {remaining > 0 ? money(remaining) : '100% Fully Settled'}
                       </b>
                     </div>
+                    {maintEnabled && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', borderTop: '1px dashed var(--line)', paddingTop: '8px', marginTop: '2px' }}>
+                        <span style={{ color: '#64748b', fontWeight: 600 }}>Maintenance ({money(maintFee)}/mo):</span>
+                        <b style={{ color: maintDue > 0 ? '#d97706' : '#16a34a', fontSize: '13px' }}>
+                          {maintDue > 0 ? `${money(maintDue)} due (${unpaidMaintMonths.length} mo)` : `Paid (${maintMonthLabel}) ✓`}
+                        </b>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -877,6 +1054,7 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                   <thead>
                     <tr>
                       <th>PAYMENT DATE</th>
+                      <th>CATEGORY</th>
                       <th>AMOUNT</th>
                       <th>METHOD</th>
                       <th>STATUS</th>
@@ -889,6 +1067,16 @@ export default function PaymentsPage({ admin = false, embedded = false, project:
                       <tr key={p.paymentId}>
                         <td style={{ fontSize: '13px', color: 'var(--text)' }}>
                           {formatDate(p.paymentDate)}
+                        </td>
+                        <td>
+                          <span className="status-badge tone-progress" style={{ fontSize: '11px' }}>
+                            {p.paymentType || 'PROJECT'}
+                          </span>
+                          {p.maintenanceMonths && (
+                            <small style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                              {p.maintenanceMonths.split(',').map(formatMonth).join(', ')}
+                            </small>
+                          )}
                         </td>
                         <td>
                           <b style={{ fontSize: '14px', color: '#16a34a' }}>{money(p.amount)}</b>

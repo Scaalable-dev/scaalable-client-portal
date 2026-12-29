@@ -61,7 +61,7 @@ export function validateLoginForm({ email, password }) {
   return errors
 }
 
-export function validateRegisterForm(form) {
+export function validateRegisterForm(form, { passwordOptional = false } = {}) {
   const errors = {}
   const companyName = String(form.companyName || '').trim()
   const companyAddress = String(form.companyAddress || '').trim()
@@ -90,7 +90,9 @@ export function validateRegisterForm(form) {
     errors.email = 'Enter a valid email address (e.g. client@company.com).'
   }
   if (!password) {
-    errors.password = 'Password is required.'
+    if (!passwordOptional) {
+      errors.password = 'Password is required.'
+    }
   } else if (!PASSWORD_STRENGTH_REGEX.test(password)) {
     errors.password = 'Password must be 8–100 characters and include at least one letter and one number.'
   }

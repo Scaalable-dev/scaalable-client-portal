@@ -3,8 +3,10 @@ import {
   ArrowUpRight,
   Building2,
   Calendar,
+  Check,
   CheckCircle2,
   Clock3,
+  Copy,
   CreditCard,
   Eye,
   FolderKanban,
@@ -13,11 +15,13 @@ import {
   Phone,
   Receipt,
   Search,
+  UserPlus,
   Users,
   X
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api'
+import { useToast } from '../../context/ToastContext'
 import PageHeader from '../../components/ui/PageHeader'
 import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
@@ -25,6 +29,7 @@ import EmptyState from '../../components/ui/EmptyState'
 import StatusBadge from '../../components/ui/StatusBadge'
 import ProjectProgressBar from '../../components/ui/ProjectProgressBar'
 import { formatDate, initials, money } from '../../utils/formatters'
+import { validateRegisterForm } from '../../utils/validators'
 
 export default function ClientsPage() {
   const [clients, setClients] = useState([])
@@ -42,9 +47,26 @@ export default function ClientsPage() {
     totalBudget: 0,
     totalPaid: 0,
     totalPending: 0,
+    totalMaintenanceDue: 0,
     activeProjects: 0,
     completedProjects: 0
   })
+
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [createForm, setCreateForm] = useState({
+    companyName: '',
+    email: '',
+    phone: '',
+    city: '',
+    companyAddress: '',
+    password: ''
+  })
+  const [createErrors, setCreateErrors] = useState({})
+  const [createApiError, setCreateApiError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createdCredentials, setCreatedCredentials] = useState(null)
+  const [copiedCreds, setCopiedCreds] = useState(false)
+  const toast = useToast()
 
   const dialogRef = useRef(null)
 
@@ -138,14 +160,18 @@ export default function ClientsPage() {
 
         let totalBudget = 0
         let totalPaid = 0
+        let totalPending = 0
+        let totalMaintenanceDue = 0
         const allPayments = []
 
         projectList.forEach(p => {
           totalBudget += Number(p.totalAmount || 0)
+          totalPaid += Number(p.paidAmount || 0)
+          totalPending += Number(p.remainingAmount ?? Math.max(0, Number(p.totalAmount || 0) - Number(p.paidAmount || 0)))
+          totalMaintenanceDue += Number(p.totalMaintenanceDue || 0)
         })
 
         paymentSummaries.forEach(ps => {
-          totalPaid += ps.paidAmount
           if (Array.isArray(ps.payments)) {
             allPayments.push(...ps.payments)
           }
@@ -158,7 +184,6 @@ export default function ClientsPage() {
           return tB - tA
         })
 
-        const totalPending = Math.max(0, totalBudget - totalPaid)
         const activeProjects = projectList.filter(p => p.projectStatus === 'IN_PROGRESS').length
         const completedProjects = projectList.filter(p => p.projectStatus === 'COMPLETED').length
 
@@ -170,6 +195,7 @@ export default function ClientsPage() {
           totalBudget,
           totalPaid,
           totalPending,
+          totalMaintenanceDue,
           activeProjects,
           completedProjects
         })
@@ -212,13 +238,123 @@ export default function ClientsPage() {
 
   const recentPayments = clientSummary.payments.slice(0, 5)
 
+  async function handleCreateClient(e) {
+    e.preventDefault()
+    const payload = {
+      companyName: createForm.companyName.trim(),
+      email: createForm.email.trim().toLowerCase(),
+      phone: createForm.phone.trim(),
+      city: createForm.city.trim(),
+      companyAddress: createForm.companyAddress.trim(),
+      password: createForm.password
+    }
+    const errs = validateRegisterForm(payload, { passwordOptional: true })
+    setCreateErrors(errs)
+    setCreateApiError('')
+    if (Object.keys(errs).length > 0) return
+
+    setCreating(true)
+    try {
+      const res = await api.post('/admin/clients', payload)
+      setShowCreateModal(false)
+      setCreateForm({ companyName: '', email: '', phone: '', city: '', companyAddress: '', password: '' })
+      setCreateErrors({})
+      setCreatedCredentials({
+        companyName: res?.client?.companyName || payload.companyName,
+        email: res?.client?.email || payload.email,
+        temporaryPassword: res?.temporaryPassword || payload.password,
+        loginUrl: `${window.location.origin}/login`
+      })
+      setCopiedCreds(false)
+      toast('Client account registered successfully.')
+      await load()
+    } catch (err) {
+      setCreateApiError(err.message || 'Could not register client.')
+      if (err.fieldErrors && typeof err.fieldErrors === 'object') {
+        setCreateErrors(prev => ({ ...prev, ...err.fieldErrors }))
+      }
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function copyCredentialsText() {
+    if (!createdCredentials) return
+    const text = [
+      `Welcome to Scaalable Client Portal (${createdCredentials.companyName})`,
+      `Portal URL: ${createdCredentials.loginUrl}`,
+      `Login Email: ${createdCredentials.email}`,
+      `Temporary Password: ${createdCredentials.temporaryPassword}`
+    ].join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedCreds(true)
+      toast('Login details copied to clipboard.')
+    } catch {
+      toast('Copy failed — please select and copy the credentials manually.')
+    }
+  }
+
   return (
     <div className="page-stack">
       <PageHeader
         eyebrow="CLIENT DIRECTORY"
         title="Manage Clients"
-        subtitle="View registered client accounts, contact details, and their project activity. Click on any client to view their full summary."
+        subtitle="Register new client accounts, share onboarding credentials, and review client projects and billing."
+        actions={
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => {
+              setCreateErrors({})
+              setCreateApiError('')
+              setShowCreateModal(true)
+            }}
+          >
+            <UserPlus size={16} /> Register Client
+          </button>
+        }
       />
+
+      {createdCredentials && (
+        <section
+          className="surface-card"
+          style={{
+            background: '#f0fdf4',
+            border: '1.5px solid #86efac',
+            padding: '18px 20px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <b style={{ color: '#15803d', fontSize: '15px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CheckCircle2 size={18} /> Client Registered — Onboarding Credentials Ready
+              </b>
+              <p style={{ margin: '4px 0 10px', fontSize: '12.5px', color: '#166534' }}>
+                Share these login details with <b>{createdCredentials.companyName}</b> (automated email sending will attach here when SMTP is enabled):
+              </p>
+              <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', fontSize: '13px', color: '#0f172a' }}>
+                <span>Portal: <code>{createdCredentials.loginUrl}</code></span>
+                <span>Email: <code>{createdCredentials.email}</code></span>
+                <span>Password: <code>{createdCredentials.temporaryPassword}</code></span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <button type="button" className="button button-primary button-small" onClick={copyCredentialsText}>
+                {copiedCreds ? <Check size={14} /> : <Copy size={14} />}
+                {copiedCreds ? 'Copied' : 'Copy Details'}
+              </button>
+              <button
+                type="button"
+                className="button button-outline button-small"
+                onClick={() => setCreatedCredentials(null)}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="toolbar-row">
         <label className="search-input">
@@ -440,11 +576,15 @@ export default function ClientsPage() {
                   <small>Across {clientSummary.projects.length} project{clientSummary.projects.length === 1 ? '' : 's'}</small>
                 </div>
                 <div className="client-summary-stat">
-                  <span>Pending Balance</span>
+                  <span>Pending Project Due</span>
                   <b className={clientSummary.totalPending > 0 ? 'text-amber' : ''}>
                     {money(clientSummary.totalPending)}
                   </b>
-                  <small>Outstanding balance</small>
+                  <small>
+                    {clientSummary.totalMaintenanceDue > 0
+                      ? `+ ${money(clientSummary.totalMaintenanceDue)} maintenance due`
+                      : 'Outstanding project balance'}
+                  </small>
                 </div>
               </div>
 
@@ -596,6 +736,121 @@ export default function ClientsPage() {
           </>
         )}
       </dialog>
+
+      {showCreateModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Register new client"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: '16px',
+            zIndex: 1000
+          }}
+        >
+          <section className="surface-card" style={{ width: '100%', maxWidth: '560px', padding: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '18px' }}>Register New Client</h2>
+                <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                  Create a client account and generate login credentials to share with them.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="client-modal-close"
+                onClick={() => setShowCreateModal(false)}
+                aria-label="Close register client dialog"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {createApiError && <div className="inline-error" role="alert" style={{ marginBottom: '12px' }}>{createApiError}</div>}
+
+            <form onSubmit={handleCreateClient} style={{ display: 'grid', gap: '12px' }} noValidate>
+              <div className="form-two">
+                <label className="form-field">
+                  <span>Company Name *</span>
+                  <input
+                    value={createForm.companyName}
+                    onChange={e => setCreateForm({ ...createForm, companyName: e.target.value })}
+                    placeholder="e.g. Acme Tech Pvt Ltd"
+                  />
+                  {createErrors.companyName && <small style={{ color: '#dc2626' }}>{createErrors.companyName}</small>}
+                </label>
+
+                <label className="form-field">
+                  <span>City *</span>
+                  <input
+                    value={createForm.city}
+                    onChange={e => setCreateForm({ ...createForm, city: e.target.value })}
+                    placeholder="e.g. Mumbai"
+                  />
+                  {createErrors.city && <small style={{ color: '#dc2626' }}>{createErrors.city}</small>}
+                </label>
+              </div>
+
+              <div className="form-two">
+                <label className="form-field">
+                  <span>Client Email *</span>
+                  <input
+                    type="email"
+                    value={createForm.email}
+                    onChange={e => setCreateForm({ ...createForm, email: e.target.value })}
+                    placeholder="client@company.com"
+                  />
+                  {createErrors.email && <small style={{ color: '#dc2626' }}>{createErrors.email}</small>}
+                </label>
+
+                <label className="form-field">
+                  <span>Phone (10–15 digits) *</span>
+                  <input
+                    value={createForm.phone}
+                    onChange={e => setCreateForm({ ...createForm, phone: e.target.value.replace(/\D/g, '') })}
+                    placeholder="9876543210"
+                  />
+                  {createErrors.phone && <small style={{ color: '#dc2626' }}>{createErrors.phone}</small>}
+                </label>
+              </div>
+
+              <label className="form-field">
+                <span>Company Address *</span>
+                <input
+                  value={createForm.companyAddress}
+                  onChange={e => setCreateForm({ ...createForm, companyAddress: e.target.value })}
+                  placeholder="Business address"
+                />
+                {createErrors.companyAddress && <small style={{ color: '#dc2626' }}>{createErrors.companyAddress}</small>}
+              </label>
+
+              <label className="form-field">
+                <span>Temporary Password (optional — leave blank to auto-generate)</span>
+                <input
+                  type="text"
+                  value={createForm.password}
+                  onChange={e => setCreateForm({ ...createForm, password: e.target.value })}
+                  placeholder="Auto-generated strong password if empty"
+                />
+                {createErrors.password && <small style={{ color: '#dc2626' }}>{createErrors.password}</small>}
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+                <button type="button" className="button button-outline" onClick={() => setShowCreateModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="button button-primary" disabled={creating}>
+                  <UserPlus size={15} /> {creating ? 'Creating…' : 'Create Client Account'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

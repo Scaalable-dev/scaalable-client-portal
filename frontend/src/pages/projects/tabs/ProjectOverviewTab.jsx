@@ -23,11 +23,11 @@ import { Link } from 'react-router-dom'
 import { api } from '../../../services/api'
 import { useAuth } from '../../../context/AuthContext'
 import { useToast } from '../../../context/ToastContext'
-import { formatDate, initials, money } from '../../../utils/formatters'
+import { formatDate, formatMonth, initials, money } from '../../../utils/formatters'
 import ProjectProgressBar from '../../../components/ui/ProjectProgressBar'
 import { launchCashfreeCheckout } from '../../../utils/cashfree'
 
-export default function ProjectOverviewTab({ project }) {
+export default function ProjectOverviewTab({ project, onProjectUpdated }) {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const [payments, setPayments] = useState(null)
@@ -49,8 +49,14 @@ export default function ProjectOverviewTab({ project }) {
     }
   }, [project?.projectId])
 
-  const remaining = payments?.remainingAmount ?? project.totalAmount
-  const paid = payments?.paidAmount ?? 0
+  const remaining = payments?.remainingAmount ?? project.remainingAmount ?? project.totalAmount
+  const paid = payments?.paidAmount ?? project.paidAmount ?? 0
+  const paidPercent = payments?.paidPercent ?? project.paidPercent ?? (Number(project.totalAmount || 0) === 0 ? 100 : 0)
+  const maintEnabled = Boolean(payments?.maintenanceEnabled ?? project.maintenanceEnabled)
+  const maintFee = Number(payments?.monthlyMaintenanceFee ?? project.monthlyMaintenanceFee ?? 0)
+  const maintDue = Number(payments?.totalMaintenanceDue ?? project.totalMaintenanceDue ?? 0)
+  const maintMonths = payments?.unpaidMaintenanceMonths ?? project.unpaidMaintenanceMonths ?? []
+  const maintLabel = payments?.currentBillingMonthLabel ?? project.currentBillingMonthLabel ?? ''
 
   async function handleQuickPay() {
     if (!remaining || remaining <= 0) return
@@ -72,6 +78,7 @@ export default function ProjectOverviewTab({ project }) {
             const verified = await api.post(`/projects/${project.projectId}/payments/cashfree/verify`, verifyData)
             toast(`Payment of ${money(verified.amount)} completed successfully via Cashfree!`)
             await loadPayments()
+            if (onProjectUpdated) await onProjectUpdated()
           } catch (err) {
             toast('Payment verification failed: ' + err.message)
           } finally {
@@ -365,7 +372,7 @@ export default function ProjectOverviewTab({ project }) {
                 <b>{money(project.totalAmount)}</b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
-                <span>Paid so far (Cashfree)</span>
+                <span>Paid so far ({paidPercent}%)</span>
                 <b style={{ color: '#16a34a' }}>{money(paid)}</b>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
@@ -374,6 +381,16 @@ export default function ProjectOverviewTab({ project }) {
                   {remaining > 0 ? money(remaining) : 'Paid in Full ✓'}
                 </b>
               </div>
+              {maintEnabled && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
+                  <span>Monthly Maintenance ({money(maintFee)}/mo)</span>
+                  <b style={{ color: maintDue > 0 ? '#d97706' : '#16a34a', fontSize: '13px' }}>
+                    {maintDue > 0
+                      ? `${money(maintDue)} due (${maintMonths.map(formatMonth).join(', ')})`
+                      : `Paid (${maintLabel}) ✓`}
+                  </b>
+                </div>
+              )}
 
               {remaining > 0 ? (
                 isAdmin ? (

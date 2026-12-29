@@ -4,7 +4,6 @@ import ProtectedRoute from './components/routing/ProtectedRoute'
 import AppLayout from './components/layout/AppLayout'
 import AuthLayout from './components/layout/AuthLayout'
 import LoginPage from './pages/auth/LoginPage'
-import RegisterPage from './pages/auth/RegisterPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
 import ClientDashboardPage from './pages/client/ClientDashboardPage'
 import ServicesPage from './pages/services/ServicesPage'
@@ -35,7 +34,7 @@ export default function App() {
     <Routes>
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
       <Route path="/" element={<HomeRedirect />} />

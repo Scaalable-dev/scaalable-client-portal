@@ -2,6 +2,7 @@ package com.clientportal.dto.payment;
 
 import com.clientportal.entity.Payment;
 import com.clientportal.entity.PaymentStatus;
+import com.clientportal.entity.PaymentType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -10,6 +11,10 @@ public record PaymentResponse(
     Long projectId,
     String projectName,
     BigDecimal amount,
+    PaymentType paymentType,
+    BigDecimal projectAmount,
+    BigDecimal maintenanceAmount,
+    String maintenanceMonths,
     String paymentMethod,
     PaymentStatus paymentStatus,
     String transactionId,
@@ -36,6 +41,10 @@ public record PaymentResponse(
             pId,
             pName,
             payment.getAmount(),
+            payment.getPaymentType(),
+            payment.getProjectAmount(),
+            payment.getMaintenanceAmount(),
+            payment.getMaintenanceMonths(),
             payment.getPaymentMethod(),
             payment.getPaymentStatus(),
             payment.getTransactionId(),

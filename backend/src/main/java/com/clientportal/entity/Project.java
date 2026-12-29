@@ -23,6 +23,9 @@ public class Project {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30)
     private ProjectStatus projectStatus = ProjectStatus.PENDING;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal totalAmount = BigDecimal.ZERO;
+    @Column private Boolean maintenanceEnabled = false;
+    @Column(precision = 12, scale = 2) private BigDecimal monthlyMaintenanceFee = BigDecimal.ZERO;
+    @Column(length = 7) private String maintenanceStartMonth;
     @Column private Integer progressPercentage = 0;
     @Column private LocalDate estimatedDeadline;
     @Column(columnDefinition = "text") private String completedDetails;
@@ -49,6 +52,12 @@ public class Project {
     public void setProjectStatus(ProjectStatus v) { projectStatus = v; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public void setTotalAmount(BigDecimal v) { totalAmount = v; }
+    public boolean isMaintenanceEnabled() { return Boolean.TRUE.equals(maintenanceEnabled); }
+    public void setMaintenanceEnabled(Boolean v) { maintenanceEnabled = Boolean.TRUE.equals(v); }
+    public BigDecimal getMonthlyMaintenanceFee() { return monthlyMaintenanceFee != null ? monthlyMaintenanceFee : BigDecimal.ZERO; }
+    public void setMonthlyMaintenanceFee(BigDecimal v) { monthlyMaintenanceFee = v != null ? v : BigDecimal.ZERO; }
+    public String getMaintenanceStartMonth() { return maintenanceStartMonth; }
+    public void setMaintenanceStartMonth(String v) { maintenanceStartMonth = v; }
     public Integer getProgressPercentage() { return progressPercentage; }
     public void setProgressPercentage(Integer v) { progressPercentage = v != null ? Math.max(0, Math.min(100, v)) : 0; }
     public LocalDate getEstimatedDeadline() { return estimatedDeadline; }

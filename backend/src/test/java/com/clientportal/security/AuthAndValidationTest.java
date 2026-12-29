@@ -1,15 +1,19 @@
 package com.clientportal.security;
 
 import com.clientportal.controller.AuthController;
+import com.clientportal.controller.ClientController;
 import com.clientportal.controller.ServiceController;
 import com.clientportal.dto.auth.AuthResponse;
 import com.clientportal.dto.auth.LoginRequest;
-import com.clientportal.dto.auth.RegisterRequest;
+import com.clientportal.dto.client.AdminCreateClientResponse;
+import com.clientportal.dto.client.CreateClientRequest;
 import com.clientportal.dto.service.ServiceRequest;
 import com.clientportal.entity.Client;
 import com.clientportal.entity.ServiceEntity;
 import com.clientportal.repository.ClientRepository;
+import com.clientportal.repository.ProjectRepository;
 import com.clientportal.repository.ServiceRepository;
+import com.clientportal.service.EmailNotificationService;
 import com.clientportal.service.UploadValidator;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -43,9 +47,9 @@ class AuthAndValidationTest {
     }
 
     @Test
-    @DisplayName("RegisterRequest rejects non-digit phones, invalid emails, weak passwords, and invalid cities")
-    void testRegisterValidationRules() {
-        RegisterRequest invalid = new RegisterRequest(
+    @DisplayName("CreateClientRequest rejects non-digit phones, invalid emails, weak passwords, and invalid cities")
+    void testCreateClientValidationRules() {
+        CreateClientRequest invalid = new CreateClientRequest(
             "Acme Corp",
             "123 Business Park",
             "Mumbai123",
@@ -54,43 +58,58 @@ class AuthAndValidationTest {
             "weak"
         );
 
-        Set<ConstraintViolation<RegisterRequest>> violations = validator.validate(invalid);
+        Set<ConstraintViolation<CreateClientRequest>> violations = validator.validate(invalid);
         Set<String> invalidFields = violations.stream()
             .map(v -> v.getPropertyPath().toString())
             .collect(java.util.stream.Collectors.toSet());
         assertEquals(Set.of("city", "email", "phone", "password"), invalidFields);
 
-        RegisterRequest valid = new RegisterRequest(
+        CreateClientRequest validWithBlankPwd = new CreateClientRequest(
             "Acme Corp",
             "123 Business Park",
             "New Delhi",
             "client@acmecorp.com",
             "9876543210",
-            "StrongPass1"
+            ""
         );
-        assertTrue(validator.validate(valid).isEmpty());
+        assertTrue(validator.validate(validWithBlankPwd).isEmpty());
     }
 
     @Test
-    @DisplayName("AuthController rejects duplicate email and duplicate phone with 409 Conflict")
-    void testRegisterDuplicateChecks() {
+    @DisplayName("ClientController creates clients with generated temp password and rejects duplicates with 409 Conflict")
+    void testAdminCreateClientAndDuplicateChecks() {
         ClientRepository clients = mock(ClientRepository.class);
+        ProjectRepository projects = mock(ProjectRepository.class);
         PasswordEncoder encoder = new BCryptPasswordEncoder();
-        JwtService jwt = new JwtService("super-secret-jwt-signing-key-that-is-at-least-32-bytes-long!", 60);
-        AuthController controller = new AuthController(clients, encoder, jwt, "admin@portal.test", "AdminPass123!");
+        EmailNotificationService emailService = mock(EmailNotificationService.class);
+        ClientController controller = new ClientController(clients, projects, encoder, emailService, "admin@portal.test");
 
-        RegisterRequest req = new RegisterRequest(
-            "Acme Corp", "123 Park", "Mumbai", "client@acme.com", "9876543210", "StrongPass1"
+        CreateClientRequest req = new CreateClientRequest(
+            "Acme Corp", "123 Park", "Mumbai", "client@acme.com", "9876543210", ""
         );
 
         when(clients.existsByEmailIgnoreCase("client@acme.com")).thenReturn(true);
-        ResponseStatusException emailEx = assertThrows(ResponseStatusException.class, () -> controller.register(req));
+        ResponseStatusException emailEx = assertThrows(ResponseStatusException.class, () -> controller.createClient(req));
         assertEquals(HttpStatus.CONFLICT, emailEx.getStatusCode());
 
         when(clients.existsByEmailIgnoreCase("client@acme.com")).thenReturn(false);
         when(clients.existsByPhone("9876543210")).thenReturn(true);
-        ResponseStatusException phoneEx = assertThrows(ResponseStatusException.class, () -> controller.register(req));
+        ResponseStatusException phoneEx = assertThrows(ResponseStatusException.class, () -> controller.createClient(req));
         assertEquals(HttpStatus.CONFLICT, phoneEx.getStatusCode());
+
+        when(clients.existsByPhone("9876543210")).thenReturn(false);
+        when(clients.save(any(Client.class))).thenAnswer(inv -> {
+            Client c = inv.getArgument(0);
+            ReflectionTestUtils.setField(c, "clientId", 101L);
+            return c;
+        });
+
+        AdminCreateClientResponse created = controller.createClient(req);
+        assertNotNull(created.temporaryPassword());
+        assertTrue(created.temporaryPassword().length() >= 10);
+        assertEquals("client@acme.com", created.client().email());
+        assertEquals(101L, created.client().clientId());
+        verify(emailService, times(1)).notifyClientAccountCreated(any(Client.class), eq(created.temporaryPassword()));
     }
 
     @Test

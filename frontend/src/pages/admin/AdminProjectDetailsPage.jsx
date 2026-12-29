@@ -31,7 +31,7 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
 import ProjectProgressBar from '../../components/ui/ProjectProgressBar'
-import { formatDate, money } from '../../utils/formatters'
+import { formatDate, formatMonth, money } from '../../utils/formatters'
 import { isValidCurrencyAmount, isValidEmail, isValidOptionalPhone } from '../../utils/validators'
 
 export default function AdminProjectDetailsPage() {
@@ -39,6 +39,9 @@ export default function AdminProjectDetailsPage() {
   const [project, setProject] = useState(null)
   const [status, setStatus] = useState('PENDING')
   const [amount, setAmount] = useState('')
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(false)
+  const [monthlyMaintenanceFee, setMonthlyMaintenanceFee] = useState('')
+  const [maintenanceStartMonth, setMaintenanceStartMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [progressPercentage, setProgressPercentage] = useState(0)
   const [estimatedDeadline, setEstimatedDeadline] = useState('')
   const [completedDetails, setCompletedDetails] = useState('')
@@ -75,6 +78,9 @@ export default function AdminProjectDetailsPage() {
       setProject(d)
       setStatus(d.projectStatus || 'PENDING')
       setAmount(d.totalAmount ?? '')
+      setMaintenanceEnabled(Boolean(d.maintenanceEnabled))
+      setMonthlyMaintenanceFee(d.monthlyMaintenanceFee != null && Number(d.monthlyMaintenanceFee) > 0 ? String(d.monthlyMaintenanceFee) : '')
+      setMaintenanceStartMonth(d.maintenanceStartMonth || new Date().toISOString().slice(0, 7))
       setProgressPercentage(Number(d.progressPercentage ?? 0))
       setEstimatedDeadline(d.estimatedDeadline || '')
       setCompletedDetails(d.completedDetails || '')
@@ -198,6 +204,38 @@ export default function AdminProjectDetailsPage() {
     } catch (e) {
       setError(e.message)
       toast('Failed to update budget: ' + e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveMaintenanceSettings() {
+    const feeValue = maintenanceEnabled ? monthlyMaintenanceFee : (monthlyMaintenanceFee || '0')
+    if (maintenanceEnabled && !isValidCurrencyAmount(feeValue, { min: 1, max: 10000000 })) {
+      const msg = 'Enter a valid monthly maintenance fee between ₹1 and ₹1,00,00,000.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    if (!maintenanceEnabled && feeValue !== '' && !isValidCurrencyAmount(feeValue, { min: 0, max: 10000000 })) {
+      const msg = 'Enter a valid non-negative maintenance fee.'
+      setError(msg)
+      toast(msg)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await api.patch(`/admin/projects/${projectId}/maintenance`, {
+        maintenanceEnabled,
+        monthlyMaintenanceFee: Number(feeValue || 0),
+        maintenanceStartMonth: maintenanceStartMonth || ''
+      })
+      toast(maintenanceEnabled ? 'Monthly maintenance fee updated.' : 'Monthly maintenance billing disabled.')
+      await load()
+    } catch (e) {
+      setError(e.message)
+      toast('Failed to update maintenance settings: ' + e.message)
     } finally {
       setBusy(false)
     }
@@ -331,6 +369,24 @@ export default function AdminProjectDetailsPage() {
         <div>
           <span>Agreed Budget</span>
           <b>{money(project.totalAmount)}</b>
+          <small style={{ display: 'block', fontSize: '11px', color: '#16a34a' }}>
+            {project.paidPercent ?? 0}% paid ({money(project.paidAmount ?? 0)})
+          </small>
+        </div>
+        <div>
+          <span>Monthly Maintenance</span>
+          <b>
+            {project.maintenanceEnabled
+              ? `${money(project.monthlyMaintenanceFee)} / mo`
+              : 'Not Active'}
+          </b>
+          {project.maintenanceEnabled && (
+            <small style={{ display: 'block', fontSize: '11px', color: project.totalMaintenanceDue > 0 ? '#d97706' : '#16a34a' }}>
+              {project.totalMaintenanceDue > 0
+                ? `${money(project.totalMaintenanceDue)} due (${project.unpaidMaintenanceMonths?.length || 0} mo)`
+                : `Paid (${project.currentBillingMonthLabel || 'This month'})`}
+            </small>
+          )}
         </div>
         <div>
           <span>Completion</span>
@@ -758,9 +814,76 @@ export default function AdminProjectDetailsPage() {
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
-          <button className="button button-outline" onClick={saveAmount} disabled={busy} style={{ width: 'fit-content' }}>
-            <Save size={15} /> Save Budget Amount
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <button className="button button-outline" onClick={saveAmount} disabled={busy} style={{ width: 'fit-content' }}>
+              <Save size={15} /> Save Budget Amount
+            </button>
+            <span style={{ fontSize: '12px', color: '#64748b' }}>
+              Collected: <b>{money(project.paidAmount ?? 0)}</b> ({project.paidPercent ?? 0}%) · Remaining: <b>{money(project.remainingAmount ?? 0)}</b>
+            </span>
+          </div>
+
+          <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0 10px' }} />
+
+          {/* Monthly Maintenance Fee Configuration (Separate from Project Budget) */}
+          <div style={{ display: 'grid', gap: '12px', padding: '14px 16px', background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '14px', color: 'var(--text)' }}>
+                <input
+                  type="checkbox"
+                  checked={maintenanceEnabled}
+                  onChange={(e) => setMaintenanceEnabled(e.target.checked)}
+                />
+                Enable Monthly Maintenance Fee (Separate from Build Budget)
+              </label>
+              {project.maintenanceEnabled && (
+                <StatusBadge status={project.maintenanceStatus || 'DUE'} />
+              )}
+            </div>
+
+            <div className="form-two">
+              <label className="form-field">
+                <span>Monthly Maintenance Fee (₹ / month)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step=".01"
+                  disabled={!maintenanceEnabled}
+                  value={monthlyMaintenanceFee}
+                  onChange={(e) => setMonthlyMaintenanceFee(e.target.value)}
+                  placeholder="e.g. 2500"
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Billing Start Month</span>
+                <input
+                  type="month"
+                  disabled={!maintenanceEnabled}
+                  value={maintenanceStartMonth}
+                  onChange={(e) => setMaintenanceStartMonth(e.target.value)}
+                />
+              </label>
+            </div>
+
+            {project.maintenanceEnabled && (
+              <div style={{ fontSize: '12px', color: '#475569' }}>
+                {project.unpaidMaintenanceMonths?.length ? (
+                  <span>
+                    Due months: <b>{project.unpaidMaintenanceMonths.map(formatMonth).join(', ')}</b> · Total Maintenance Due: <b style={{ color: '#d97706' }}>{money(project.totalMaintenanceDue)}</b>
+                  </span>
+                ) : (
+                  <span style={{ color: '#16a34a' }}>
+                    Paid through <b>{project.currentBillingMonthLabel || formatMonth(project.currentBillingMonth)}</b> · Refreshes automatically next month.
+                  </span>
+                )}
+              </div>
+            )}
+
+            <button className="button button-primary button-small" onClick={saveMaintenanceSettings} disabled={busy} style={{ width: 'fit-content' }}>
+              <Save size={14} /> Save Maintenance Settings
+            </button>
+          </div>
         </div>
       </section>
     </div>

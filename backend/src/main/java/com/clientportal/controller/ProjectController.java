@@ -1,6 +1,7 @@
 package com.clientportal.controller;
 
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.clientportal.dto.project.ProjectRequest;
 import com.clientportal.dto.project.ProjectResponse;
 import com.clientportal.dto.project.UpdateProjectAmountRequest;
+import com.clientportal.dto.project.UpdateProjectMaintenanceRequest;
 import com.clientportal.dto.project.UpdateProjectStatusRequest;
 import com.clientportal.entity.Client;
 import com.clientportal.entity.PaymentStatus;
@@ -31,6 +33,7 @@ import com.clientportal.repository.PaymentRepository;
 import com.clientportal.repository.ProjectRepository;
 import com.clientportal.repository.ServiceRepository;
 import com.clientportal.service.AccessService;
+import com.clientportal.service.ProjectBillingService;
 
 import jakarta.validation.Valid;
 
@@ -43,19 +46,22 @@ public class ProjectController {
     private final ServiceRepository services;
     private final AccessService access;
     private final PaymentRepository payments;
+    private final ProjectBillingService billing;
 
     public ProjectController(
             ProjectRepository projects,
             ClientRepository clients,
             ServiceRepository services,
             AccessService access,
-            PaymentRepository payments) {
+            PaymentRepository payments,
+            ProjectBillingService billing) {
 
         this.projects = projects;
         this.clients = clients;
         this.services = services;
         this.access = access;
         this.payments = payments;
+        this.billing = billing;
     }
 
     // Get all projects:
@@ -84,7 +90,7 @@ public class ProjectController {
         }
 
         return result.stream()
-            .map(ProjectResponse::from)
+            .map(p -> ProjectResponse.from(p, billing.compute(p)))
             .toList();
     }
 
@@ -102,7 +108,7 @@ public class ProjectController {
             authentication
         );
 
-        return ProjectResponse.from(project);
+        return ProjectResponse.from(project, billing.compute(project));
     }
 
     // Create a project for the authenticated client.
@@ -149,7 +155,7 @@ public class ProjectController {
 
         Project savedProject = projects.save(project);
 
-        return ProjectResponse.from(savedProject);
+        return ProjectResponse.from(savedProject, billing.compute(savedProject));
     }
 
     // Admin updates project status, progress, deadline, and completed details.
@@ -236,7 +242,7 @@ public class ProjectController {
             project.setProjectManagerRole(request.projectManagerRole().trim());
         }
 
-        return ProjectResponse.from(project);
+        return ProjectResponse.from(project, billing.compute(project));
     }
 
     // Admin updates project amount.
@@ -253,16 +259,50 @@ public class ProjectController {
                 "Project not found"
             ));
 
-        BigDecimal alreadyPaid = payments.sumAmountByProject_ProjectIdAndPaymentStatus(id, PaymentStatus.SUCCESS);
+        BigDecimal alreadyPaid = payments.sumProjectAmountByProject_ProjectIdAndPaymentStatus(id, PaymentStatus.SUCCESS);
         if (alreadyPaid != null && request.totalAmount().compareTo(alreadyPaid) < 0) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Project budget cannot be reduced below already collected payments (₹" + alreadyPaid + ")"
+                "Project budget cannot be reduced below already collected project payments (₹" + alreadyPaid + ")"
             );
         }
 
         project.setTotalAmount(request.totalAmount());
 
-        return ProjectResponse.from(project);
+        return ProjectResponse.from(project, billing.compute(project));
+    }
+
+    // Admin configures recurring monthly maintenance fee (kept separate from project build budget).
+    @PatchMapping("/admin/projects/{id}/maintenance")
+    @Transactional
+    public ProjectResponse updateMaintenance(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateProjectMaintenanceRequest request) {
+
+        Project project = projects
+            .findWithClientAndServiceById(id)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Project not found"
+            ));
+
+        boolean enabled = Boolean.TRUE.equals(request.maintenanceEnabled());
+        BigDecimal fee = request.monthlyMaintenanceFee() != null ? request.monthlyMaintenanceFee() : BigDecimal.ZERO;
+        if (enabled && fee.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Monthly maintenance fee must be greater than ₹0 when maintenance is enabled."
+            );
+        }
+
+        project.setMaintenanceEnabled(enabled);
+        project.setMonthlyMaintenanceFee(fee);
+        if (request.maintenanceStartMonth() != null && !request.maintenanceStartMonth().isBlank()) {
+            project.setMaintenanceStartMonth(request.maintenanceStartMonth().trim());
+        } else if (enabled && (project.getMaintenanceStartMonth() == null || project.getMaintenanceStartMonth().isBlank())) {
+            project.setMaintenanceStartMonth(YearMonth.now().toString());
+        }
+
+        return ProjectResponse.from(project, billing.compute(project));
     }
 }

@@ -1,2 +1,4 @@
 import PaymentsPage from '../../payments/PaymentsPage'
-export default function ProjectPaymentsTab({project}) { return <PaymentsPage embedded project={project}/> }
+export default function ProjectPaymentsTab({ project, onProjectUpdated }) {
+  return <PaymentsPage embedded project={project} onProjectUpdated={onProjectUpdated} />
+}

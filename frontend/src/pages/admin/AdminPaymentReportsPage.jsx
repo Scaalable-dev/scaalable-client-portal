@@ -9,7 +9,7 @@ import LoadingState from '../../components/ui/LoadingState'
 import ErrorState from '../../components/ui/ErrorState'
 import EmptyState from '../../components/ui/EmptyState'
 import PaginationBar from '../../components/ui/PaginationBar'
-import { formatDate, money } from '../../utils/formatters'
+import { formatDate, formatMonth, money } from '../../utils/formatters'
 
 export default function AdminPaymentReportsPage() {
   const [payments, setPayments] = useState([])
@@ -160,6 +160,7 @@ export default function AdminPaymentReportsPage() {
                 <tr>
                   <th>DATE</th>
                   <th>PROJECT</th>
+                  <th>CATEGORY</th>
                   <th>AMOUNT</th>
                   <th>GATEWAY METHOD</th>
                   <th>STATUS</th>
@@ -175,6 +176,16 @@ export default function AdminPaymentReportsPage() {
                       <b className="table-primary">
                         {p.projectName || (p.projectId ? `PRJ-${String(p.projectId).padStart(4, '0')}` : '—')}
                       </b>
+                    </td>
+                    <td>
+                      <span className="status-badge tone-progress" style={{ fontSize: '11px' }}>
+                        {p.paymentType || 'PROJECT'}
+                      </span>
+                      {p.maintenanceMonths && (
+                        <small style={{ display: 'block', color: '#64748b', fontSize: '11px', marginTop: '2px' }}>
+                          {p.maintenanceMonths.split(',').map(formatMonth).join(', ')}
+                        </small>
+                      )}
                     </td>
                     <td>{money(p.amount)}</td>
                     <td>
